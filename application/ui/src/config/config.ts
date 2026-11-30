@@ -198,7 +198,9 @@ export const config = {
     types: [
         {
             type: "image",
-            source: "./assets/sensor-icons/UAV-26px.svg",
+            // source: "./assets/sensor-icons/UAV-26px.svg",   (earlier: same icon as the live drone, looked like a 2nd drone)
+            // The "uav" layer draws each drone's home / return-to-launch point (uav.rth_location), not the drone itself.
+            source: "./assets/sensor-icons/UAV-Home-26px.svg",
             sensor_type: "uav",
         },
         {

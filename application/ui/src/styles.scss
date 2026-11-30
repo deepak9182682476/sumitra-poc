@@ -141,3 +141,16 @@ app-root > .wrapper {
     padding: 0 10px;
   }
 }
+
+/* Page height (integrator joystick change, 30 Nov 2026): below the 60px top bar the main area was 100% of the
+   window, so the page was 60px too tall. That added a vertical scrollbar which covered the right 15px of the map
+   and of the Slew TI / UAV column (header icons and controls cut off). The main area now takes what is left. */
+.wrapper > app-header ~ main { height: calc(100% - 60px); }
+
+/* Top bar menus (profile: Preferences / Log out, alarm search filters) open ABOVE the map's Slew TI / UAV column
+   (that column is z-index 1000 inside the map). Before, the menu opened behind it when the camera column was shown. */
+.wrapper > app-header { position: relative; z-index: 1100; display: block; }
+
+/* Page width: the top bar's Bootstrap .row sits directly in app-header (no .container), so its -15px side margins
+   made the page 30px wider than the window. A click near the right edge then slid the whole page 15px sideways. */
+.wrapper > app-header > .row { margin-left: 0; margin-right: 0; }

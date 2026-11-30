@@ -2702,9 +2702,10 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
         //   });
         // } 
         else if (results && results.category === "radar_tracks") {
-          console.log("Received radar track update: ", results);
+          // console.log("Received radar track update: ", results);   // one line per radar message: too much for a shift
           const gJson = results.gJson;
-          this.tracksList.push(gJson);
+          // this.tracksList.push(gJson);   // grew by one full trail per message and was never emptied (memory)
+          let liveFeature: any = null;
 
           const layer = this.findLayer("radar_tracks") as VectorLayer<any>;
 
@@ -2717,6 +2718,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
               if (feature.getId() == gJson.properties.id) {
                 feature.getGeometry().setCoordinates(gJson.geometry.coordinates);
                 isFeaturePresent = true;
+                liveFeature = feature;
                 break;
               }
             }
@@ -2740,8 +2742,16 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
                 featureProjection: 'EPSG:4326'
               });
               newFeature.setId(gJson.properties.id); // ensure ID is set for future lookups
-              newFeature.setStyle(this.trackStyle(gJson.properties.id)); // each track ID gets its own colour
+              // newFeature.setStyle(this.trackStyle(gJson.properties.id)); // earlier: dashed line, dots were only a dash pattern
+              newFeature.setStyle(this.liveTrailStyle);   // line + a dot per radar report + current position; fades when quiet
               layer.getSource().addFeature(newFeature);
+              liveFeature = newFeature;
+            }
+            if (liveFeature) {
+              liveFeature.set("updatedAt", Date.now(), true);
+              liveFeature.set("coasted", !!gJson.properties.coasted, true);
+              liveFeature.set("uid", gJson.properties.uid || null, true);
+              this.ensureTrailTimer();
             }
           }
 
@@ -2766,7 +2776,6 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
               if (el) {
                 const span = el.querySelector('.ca-alarm-id, .ca-ack-alarm-id, .ea-alarm-id');
                 if (span) {
-                  console.log("kkkl", gJson)
                   span.innerHTML = `
                     Track ID: ${this.escapeHtml(gJson.properties.track_id ?? gJson.properties.id)}<br/>
                     Range: ${gJson.properties.range !== undefined && gJson.properties.range !== null && !isNaN(Number(gJson.properties.range)) ? Math.round(Number(gJson.properties.range) * 1000) : 'N/A'} m<br/>
@@ -2967,10 +2976,29 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   pollCamHealth() {
     if (!this.enableVideo || this.useDemoFeed("slew")) { this.camLink = "unknown"; return; }
     this.dataService.cameraHealth().subscribe(
-      (h: any) => { this.camHealth = h; this.camLink = "up"; },
+      (h: any) => { this.camHealth = h; this.camLink = "up"; this.camControl = h && h.control ? h.control : this.camControl;
+                    this.noticeAutoStop("cam", "Camera", h && h.tracking && h.tracking.last_auto_stop); },
       () => { this.camHealth = null; this.camLink = "down"; }
     );
   }
+  // The integrator stops camera tracking / UAV follow by itself when the radar track is lost (no report for 60 s)
+  // or its number was re-used for another boat (Dec 2026). Tell the operator once per stop.
+  private seenAutoStop: { [k: string]: number } = {};
+  private noticeAutoStop(key: string, who: string, s: any) {
+    if (!s || !s.at) return;
+    const first = this.seenAutoStop[key] === undefined;
+    if (this.seenAutoStop[key] === s.at) return;
+    this.seenAutoStop[key] = s.at;
+    if (first && Date.now() / 1000 - s.at > 30) return;     // old news from before this page opened
+    const why = s.reason === "track_reused" ? "the radar re-used the number for another target"
+              : s.reason === "track_lost" ? "the radar stopped reporting it" : (s.detail || s.reason);
+    this.toastr.warning(who + " stopped following track " + s.track_id + ": " + why + ". "
+                        + (key === "uav" ? "Drone holds at its last waypoint." : "Camera holds its position."),
+                        "", { timeOut: 10000 });
+  }
+  // Who steers the camera now (guide v3.2 §4.10): "idle" | "radar" | "manual" (joystick) | "lock" (camera's own tracker).
+  // From GET /health and from every /joystick answer (camera-joystick component).
+  camControl: string = "idle";
   // S3 (integrator review): camera state from GET :8000/health - radar tracking track and visual lock
   get camTrackingTrackId(): any {
     const h = this.camHealth;
@@ -3540,7 +3568,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     }
     // Kafka drone_telemetry arrived in the last 3 s -> no need to ask /telemetry (it is the backup)
     if (this.kafkaTelemetryFresh()) {
-      this.dataService.droneHealth().subscribe((h: any) => { this.uavHealth = h; this.syncUavState(h); }, () => (this.uavHealth = null));
+      this.dataService.droneHealth().subscribe((h: any) => { this.uavHealth = h; this.syncUavState(h); this.noticeAutoStop("uav", "UAV", h && h.last_auto_stop); }, () => (this.uavHealth = null));
       return;
     }
     if (this.uavPollSkip > 0) { this.uavPollSkip--; return; } // back off after a failure
@@ -3552,7 +3580,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       },
       () => { this.uavLink = "down"; this.uavPollSkip = 4; }
     );
-    this.dataService.droneHealth().subscribe((h: any) => { this.uavHealth = h; this.syncUavState(h); }, () => (this.uavHealth = null));
+    this.dataService.droneHealth().subscribe((h: any) => { this.uavHealth = h; this.syncUavState(h); this.noticeAutoStop("uav", "UAV", h && h.last_auto_stop); }, () => (this.uavHealth = null));
   }
 
   // Drone position from the Kafka topic drone_telemetry (backend forwards it over the WebSocket).
@@ -4005,6 +4033,102 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       ? String(id).split("").reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % this.trackColors.length
       : n % this.trackColors.length;
     return this.trackColors[index];
+  }
+
+  // ---------------- Live radar trails (integrator change, Dec 2026) ----------------
+  // Line = path, small dots = the radar's actual reports, big dot = latest position.
+  // A track not updated for TRACK_STALE_S is drawn grey (the integrator calls it lost after 60 s: camera
+  // tracking / UAV follow on it stop); after TRACK_DROP_S its trail leaves the map (its alarm card stays).
+  readonly TRACK_STALE_S = 60;
+  readonly TRACK_DROP_S = 15 * 60;
+  trailMode: "short" | "medium" | "full" = "medium";
+  readonly trailPoints = { short: 20, medium: 80, full: 100000 };   // reports shown per trail (5-10 s apart)
+  focusTrackId = "";        // "" = all tracks; else only this track's trail, other markers dimmed
+  focusInput = "";
+  liveTrackIds: string[] = [];
+  private trailTimer: any = null;
+
+  liveTrailStyle = (feature: any) => {
+    const id = String(feature.getId());
+    if (this.focusTrackId && id !== this.focusTrackId) return null;
+    const all = feature.getGeometry().getCoordinates() || [];
+    const coords = all.slice(-this.trailPoints[this.trailMode]);
+    if (!coords.length) return null;
+    const age = (Date.now() - (feature.get("updatedAt") || 0)) / 1000;
+    const stale = age > this.TRACK_STALE_S;
+    const colour = stale ? "#8a8f98" : this.trackColor(id);
+    const styles = [
+      new Style({ geometry: new LineString(coords),
+                  stroke: new Stroke({ color: colour, width: this.focusTrackId ? 3 : 2, lineDash: stale ? [4, 4] : undefined }) }),
+      new Style({ geometry: new MultiPoint(coords.slice(0, -1)),
+                  image: new CircleStyle({ radius: 2.5, fill: new Fill({ color: colour }) }) }),
+      new Style({ geometry: new Point(coords[coords.length - 1]),
+                  image: new CircleStyle({ radius: 5, fill: new Fill({ color: colour }),
+                                           stroke: new Stroke({ color: feature.get("coasted") ? "#ffb300" : "#ffffff", width: 1.5 }) }) }),
+    ];
+    return styles;
+  };
+
+  private ensureTrailTimer() {
+    if (this.trailTimer) return;
+    this.trailTimer = setInterval(() => this.refreshTrails(), 5000);
+    this.refreshTrails();
+  }
+
+  // Every 5 s: grey out quiet tracks, drop very old trails, keep the focus list and marker dimming current.
+  refreshTrails() {
+    const layer: any = this.findLayer("radar_tracks");
+    if (!layer || !layer.getSource) return;
+    const src = layer.getSource();
+    const now = Date.now();
+    src.getFeatures().forEach((f: any) => {
+      if (now - (f.get("updatedAt") || now) > this.TRACK_DROP_S * 1000) src.removeFeature(f);
+    });
+    this.liveTrackIds = src.getFeatures()
+      .filter((f: any) => now - (f.get("updatedAt") || 0) <= this.TRACK_STALE_S * 1000)
+      .map((f: any) => String(f.getId()))
+      .sort((a: string, b: string) => Number(a) - Number(b));
+    layer.changed();
+    this.applyFocusToMarkers();
+  }
+
+  trackIdOf(alarm: any) { return radarTrackIdOf(alarm); }   // for the template
+
+  setTrailMode(mode: "short" | "medium" | "full") {
+    this.trailMode = mode;
+    this.refreshTrails();
+  }
+
+  focusTrack(id?: any) {
+    const v = String(id === undefined ? this.focusInput : id).trim();
+    if (!v || !isValidTrackId(v)) { this.toastr.warning("Enter a track ID (1 - 1500)."); return; }
+    const layer: any = this.findLayer("radar_tracks");
+    const f = layer && layer.getSource ? layer.getSource().getFeatureById(v) : null;
+    this.focusTrackId = v;
+    this.focusInput = v;
+    if (f) {
+      const c = f.getGeometry().getCoordinates();
+      if (c && c.length) this.olmap.getView().animate({ center: c[c.length - 1], duration: 400 });
+    } else {
+      this.toastr.info("Track " + v + " has no trail on the map yet - it will show when the radar reports it.");
+    }
+    this.refreshTrails();
+  }
+
+  clearTrackFocus() {
+    this.focusTrackId = "";
+    this.focusInput = "";
+    this.refreshTrails();
+  }
+
+  // Alarm markers carry the track id as their overlay id: dim the others while a track is in focus.
+  private applyFocusToMarkers() {
+    if (!this.olmap) return;
+    this.olmap.getOverlays().getArray().forEach((o: any) => {
+      const el = o.getElement && o.getElement();
+      if (!el || o.id === undefined || o.id === null || !isValidTrackId(String(o.id))) return;
+      el.style.opacity = this.focusTrackId && String(o.id) !== this.focusTrackId ? "0.25" : "";
+    });
   }
 
   trackStyle(id: any) {
@@ -5107,6 +5231,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    if (this.trailTimer) { clearInterval(this.trailTimer); this.trailTimer = null; }
     if (this.headerToolsTimer) { clearInterval(this.headerToolsTimer); this.headerToolsTimer = null; }
     this.stopCamHealth();
     this.stopDemoFeeds();

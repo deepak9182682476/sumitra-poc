@@ -2284,3 +2284,66 @@ app-sidebar ng-scrollbar {
   height: calc(100vh - 142px) !important;
   max-height: calc(100vh - 142px) !important;
 }
+
+
+// Radar track trails bar (integrator change, Dec 2026): same palette as the PTZ controls.
+.track-focus-bar {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 900;                       // under the Slew TI / UAV column (1000) and the top bar menus
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  background: rgba(15, 27, 38, 0.92);
+  border: 1px solid #3c4f63;
+  border-radius: 4px;
+  font-size: 11px;
+  color: #8fd4ff;
+  white-space: nowrap;
+  .tfb-label { color: #bbb; font-size: 9px; letter-spacing: 0.8px; }
+  .tfb-input { width: 52px; height: 22px; padding: 0 4px; background: #0f1b26; color: #fff;
+               border: 1px solid #3c4f63; border-radius: 3px; font-size: 11px; }
+  .tfb-btn, .tfb-seg { height: 22px; padding: 0 7px; background: #23323e; color: #8fd4ff;
+                       border: 1px solid #3c4f63; border-radius: 3px; font-size: 11px; cursor: pointer;
+                       &:hover { border-color: #03a9f4; } }
+  .tfb-seg.on { background: #03a9f4; color: #fff; border-color: #03a9f4; }
+  .tfb-focus { color: #fff; font-weight: 600; }
+  .tfb-sep { width: 1px; height: 16px; background: #3c4f63; margin: 0 2px; }
+  .tfb-count { color: #bbb; margin-left: 2px; }
+}
+
+// UAV / Slew TI buttons never spill out of their box (integrator change, Dec 2026). In full screen the mission
+// buttons are 15px in a ~96px column and "Follow track" + icon was wider than that; labels now wrap or shrink.
+.uav-ctl .uav-btn, .uav-ctl .uav-btn.wide, .fs-big-btn {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.uav-ctl .uav-row .uav-btn.wide {
+  flex: 1 1 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding-left: 4px;
+  padding-right: 4px;
+}
+.fs-big-btn span {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+// Full screen: icon above the label (like the other big buttons), so the full label fits the ~96px column.
+.video-sec:fullscreen > .uav-ctl .uav-row .uav-btn.wide {
+  height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 13px;
+  i { margin: 0; font-size: 16px; }
+}
+.uav-ctl .uav-target { overflow-wrap: anywhere; }

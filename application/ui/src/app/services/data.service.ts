@@ -330,6 +330,16 @@ export class DataService {
     return this.http.post(`${server_info.CAMERA_API}/move`, body).pipe(this.camCheck, catchError(this.keepError));
   }
 
+  // Joystick + zoom rocker (guide v3.2 §4.11): {pan, tilt, zoom} each -1..1, lens "eo" / "ir".
+  // Sent every 200 ms while held; all zero = release. Errors pass through unchanged (403 off, 409 lock / position_unknown).
+  public cameraJoystick(body: { pan: number; tilt: number; zoom: number; lens: string }) {
+    return this.http.post(`${server_info.CAMERA_API}/joystick`, body).pipe(catchError(this.keepError));
+  }
+  // Stop the joystick now (panel closed, page hidden, window lost focus). Always allowed.
+  public cameraJoystickStop() {
+    return this.http.post(`${server_info.CAMERA_API}/joystick/stop`, {}).pipe(catchError(this.keepError));
+  }
+
   public slewOnce(body: any) {
     return this.http.post(`${server_info.CAMERA_API}/ptz`, body).pipe(
       catchError(this.handleError)

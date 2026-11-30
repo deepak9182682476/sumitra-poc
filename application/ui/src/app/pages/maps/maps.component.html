@@ -94,6 +94,29 @@
                     </ng-template>
 
                     <div id="map" class="map" [class.cam-docked]="camDockActive" [class.cam-docked-out]="(enableVideo || enableUavVideo) && camDockOut">
+                      <!-- Radar track trails: focus one track, trail length (integrator change, Dec 2026) -->
+                      <div class="track-focus-bar" (pointerdown)="$event.stopPropagation()">
+                        <span class="tfb-label">TRACKS</span>
+                        <ng-container *ngIf="!focusTrackId">
+                          <input class="tfb-input" list="tfbLiveIds" [(ngModel)]="focusInput" placeholder="ID" maxlength="4"
+                                 (keyup.enter)="focusTrack()" title="Type or pick a track ID, then Focus" />
+                          <datalist id="tfbLiveIds"><option *ngFor="let id of liveTrackIds" [value]="id"></option></datalist>
+                          <button type="button" class="tfb-btn" (click)="focusTrack()" title="Show only this track's path; other markers are dimmed">Focus</button>
+                          <button type="button" class="tfb-btn" *ngIf="activeSlewAlarm && trackIdOf(activeSlewAlarm)"
+                                  (click)="focusTrack(trackIdOf(activeSlewAlarm))" title="Focus the track of the alarm picked with the camera icon">
+                            #{{trackIdOf(activeSlewAlarm)}}</button>
+                        </ng-container>
+                        <ng-container *ngIf="focusTrackId">
+                          <span class="tfb-focus">Only #{{focusTrackId}}</span>
+                          <button type="button" class="tfb-btn" (click)="clearTrackFocus()" title="Show every track again">Show all</button>
+                        </ng-container>
+                        <span class="tfb-sep"></span>
+                        <span class="tfb-label">TRAIL</span>
+                        <button type="button" class="tfb-seg" [class.on]="trailMode === 'short'" (click)="setTrailMode('short')" title="Last 20 radar reports (about 2-3 min)">Short</button>
+                        <button type="button" class="tfb-seg" [class.on]="trailMode === 'medium'" (click)="setTrailMode('medium')" title="Last 80 radar reports (about 7-13 min)">Medium</button>
+                        <button type="button" class="tfb-seg" [class.on]="trailMode === 'full'" (click)="setTrailMode('full')" title="Everything kept (up to 300 reports, about 25-50 min)">Full</button>
+                        <span class="tfb-count" title="Tracks the radar updated in the last 60 s. Grey trail = not updated for 60 s; removed after 15 min.">{{liveTrackIds.length}} live</span>
+                      </div>
                       <!-- Label column: always at fixed position, unaffected by video open/close -->
                       <div class="video-labels-stack">
                         <div class="slew-popup">
@@ -154,6 +177,8 @@
                             <!-- S3: camera state from GET :8000/health (radar tracking track, visual lock) -->
                             <span class="uav-link cam-state" style="margin-left:0;color:#ffb300" *ngIf="camLink === 'up' && camTrackingTrackId !== null" title="Camera is following this radar track">TRACKING {{ camTrackingTrackId }}</span>
                             <span class="uav-link cam-state" style="margin-left:0;color:#ffb300" *ngIf="camLink === 'up' && camVisualLock" [title]="'Camera tracker: ' + camVisualLock + ' (Cancel lock before moving the camera by hand)'">LOCK</span>
+                            <!-- who steers the camera now (GET /health and every /joystick answer: control) -->
+                            <span class="uav-link cam-state" style="margin-left:0;color:#03a9f4" *ngIf="camLink === 'up' && camControl === 'manual'" title="Camera moved by the joystick">MANUAL</span>
                             <i class="fa" [ngClass]="isPtzExpanded ? 'fa-angle-up' : 'fa-angle-down'"></i>
                           </div>
 
@@ -169,7 +194,13 @@
                               <button type="button" class="fs-big-btn" (click)="manualTrack('ti')" title="Manual lock"><i class="fa fa-bullseye" aria-hidden="true"></i><span>Manual lock</span></button>
                               <button type="button" class="fs-big-btn" (click)="cancelTrack('ti')" title="Cancel track"><i class="fa fa-eye-slash" aria-hidden="true"></i><span>Cancel track</span></button>
                             </div>
-                            <div class="ptz-fs-label fs-only">PTZ controls</div>
+                            <div class="ptz-fs-label fs-only">Manual control</div>
+                            <!-- Camera joystick (guide v3.2 §4.11, CAMERA_MANUAL_CONTROL_BRIEF.md): stick = pan / tilt, rocker = zoom,
+                                 push further = faster; the integrator scales the speed with the zoom. Replaces the pan / tilt / zoom
+                                 sliders and Submit below (kept as a comment). Collapsing or closing the panel stops the camera. -->
+                            <app-camera-joystick [lens]="isThermalFeed ? 'ir' : 'eo'" [health]="camHealth"
+                                                 (controlChange)="camControl = $event" (trackingStopped)="pollCamHealth()"></app-camera-joystick>
+                            <!-- Earlier: pan / tilt / zoom sliders (zoom in metres) + Submit, sent POST /move. Replaced by the joystick above.
                             <div class="ptz-row">
                               <input type="checkbox" [(ngModel)]="ptzSelected.pan" class="ptz-checkbox" id="ptz-pan-check" />
                               <label for="ptz-pan-check" class="ptz-label">Pan</label>
@@ -200,6 +231,7 @@
                                 <button type="button" (click)="ptzStep('zoom', 1)" title="Zoom distance +100 m">+</button>
                               </div>
                             </div>
+                            -->
                             <!-- Gimbal mode selector removed (integrator review M2, guide v3.1 §4.6): /move only accepts Position,
                                  in Stabilise / Velocity / Halt the camera does not obey the pan / tilt. Earlier:
                             <div class="ptz-row">
@@ -217,11 +249,13 @@
                               <button type="button" class="ptz-mini-btn" (click)="autoAcquire(true)" title="Camera's own tracker: start automatic target acquisition">Start</button>
                               <button type="button" class="ptz-mini-btn" (click)="autoAcquire(false)" title="Stop automatic target acquisition">Stop</button>
                             </div>
+                            <!-- Earlier: Submit for the sliders above (POST /track/stop then POST /move).
                             <div class="ptz-submit-row">
                               <button type="button" class="ptz-submit-btn" (click)="submitPTZControls()" title="Submit Selected PTZ Controls">
                                 <i class="fa fa-paper-plane" aria-hidden="true"></i> Submit
                               </button>
                             </div>
+                            -->
                           </div>
                           <div class="resize-handle" (mousedown)="onResizeStart($event)" title="Drag to Resize"></div>
                         </div>
@@ -305,8 +339,8 @@
                             <div class="uav-fs-label">Mission</div>
                             <!-- Chase / stop / return. Pursue chases the alarm selected with the camera icon on its alarm card. -->
                             <div class="uav-row">
-                              <button class="uav-btn go wide" [class.locked-btn]="uavTrackLock" (click)="uavPursue()" title="Chase the alarm selected with the camera icon on its alarm card"><i class="fa fa-crosshairs"></i> Pursue</button>
-                              <button class="uav-btn wide" [class.locked-btn]="uavTrackLock" (click)="uavStopTracking()" [title]="uavTrackLock ? 'Visual tracking is on: use Stop visual tracking' : 'Stop chasing - hover where it is'"><i class="fa fa-pause"></i> Stop</button>
+                              <button class="uav-btn go wide" [class.locked-btn]="uavTrackLock" (click)="uavPursue()" title="Follow the radar track of the alarm selected with the camera icon on its alarm card (POST /fly_track)"><i class="fa fa-crosshairs"></i> Follow track</button>
+                              <button class="uav-btn wide" [class.locked-btn]="uavTrackLock" (click)="uavStopTracking()" [title]="uavTrackLock ? 'Visual tracking is on: use Stop visual tracking' : 'Stop following - hover where it is (POST /stop_tracking)'"><i class="fa fa-pause"></i> Hover</button>
                               <button class="uav-btn warn wide" (click)="uavRtl()" title="Return To Launch - fly back home"><i class="fa fa-home"></i> RTL</button>
                             </div>
                             <div class="uav-target" [class.none]="pursueTarget === null">

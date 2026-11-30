@@ -1,0 +1,43 @@
+<!-- Manual control: stick = pan / tilt, rocker = zoom. Push further = faster. (guide v3.2 §4.11) -->
+<div class="joy" [class.off]="!enabled">
+  <div class="joy-main">
+    <div class="joy-pad" title="Drag: move the camera. Further from the centre = faster. Arrow keys work too."
+         (pointerdown)="onPadDown($event)" (pointermove)="onPadMove($event)"
+         (pointerup)="onPadUp()" (pointercancel)="onPadUp()" (lostpointercapture)="onPadUp()">
+      <span class="joy-cross h"></span><span class="joy-cross v"></span>
+      <span class="joy-ring"></span>
+      <span class="joy-knob" [class.live]="pan || tilt"
+            [style.transform]="'translate(' + knobX + 'px,' + knobY + 'px)'"></span>
+    </div>
+
+    <div class="joy-zoom">
+      <button type="button" class="joy-zbtn" [class.live]="zoom > 0" [disabled]="!enabled"
+              title="Hold: zoom in (also + or PageUp)"
+              (pointerdown)="zoomPress(1, $event)" (pointerup)="zoomRelease()" (pointercancel)="zoomRelease()"
+              (lostpointercapture)="zoomRelease()">+</button>
+      <span class="joy-zlabel">ZOOM</span>
+      <button type="button" class="joy-zbtn" [class.live]="zoom < 0" [disabled]="!enabled"
+              title="Hold: zoom out (also - or PageDown)"
+              (pointerdown)="zoomPress(-1, $event)" (pointerup)="zoomRelease()" (pointercancel)="zoomRelease()"
+              (lostpointercapture)="zoomRelease()">&minus;</button>
+    </div>
+
+    <div class="joy-side">
+      <div class="joy-read">
+        <span class="k">PAN</span><span class="v">{{ pan | number:'1.2-2' }}</span>
+        <span class="k">TILT</span><span class="v">{{ tilt | number:'1.2-2' }}</span>
+        <span class="k">ZOOM</span><span class="v">{{ zoom | number:'1.2-2' }}</span>
+      </div>
+      <button type="button" class="joy-stop" (click)="releaseAll(true)" title="Stop now (Esc)">STOP</button>
+    </div>
+  </div>
+
+  <div class="joy-zoombar" [title]="'Zoom position, ' + (lens === 'ir' ? 'Thermal' : 'Day') + ' lens'">
+    <span class="lens">{{ lens === 'ir' ? 'IR' : 'EO' }}</span>
+    <span class="bar"><span class="fill" [style.width.%]="zoomPercent"></span></span>
+    <span class="txt">{{ zoomText }}</span>
+  </div>
+
+  <div class="joy-msg" *ngIf="!enabled">{{ offReason }}</div>
+  <div class="joy-msg warn" *ngIf="enabled && message">{{ message }}</div>
+</div>
