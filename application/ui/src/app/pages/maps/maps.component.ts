@@ -39,6 +39,7 @@ import { DataService } from "../../services/data.service";
 import { EventService } from "../../services/event.service";
 import { CommonService } from "../../services/common.service";
 import { AlarmService } from "../../services/alarm.service";
+import { AlarmSoundService } from "../../services/alarm-sound.service";
 import { Subscription, Subject, merge } from "rxjs";
 import { ThemeService } from "../../theme/theme.service";
 import { RndfService } from "src/app/services/rndf.service";
@@ -122,7 +123,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   tracksList = [];
   isMaskTypeSelected: boolean = false;
   isMapView: boolean = true;
-  audio = new Audio();
+  // alarm sound + mute switch: AlarmSoundService (shared with the header mute button)
   applyOpacityFeature = null;
   getAssignedData = null;
   getAllAlarms = [];
@@ -191,6 +192,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   selectedRoutePoints: any = [];
 
   constructor(
+    private alarmSound: AlarmSoundService,
     public element: ElementRef,
     private modalService: BsModalService,
     private formBuilder: FormBuilder,
@@ -2827,7 +2829,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
               results[0].event_type &&
               results[0].event_type === 1
             ) {
-              this.audio.pause();
+              this.alarmSound.stop(); // acknowledged
             }
             if (
               results &&
@@ -4139,10 +4141,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
 
   // Stop the looping alarm sound (it normally stops only when the alarm is acknowledged)
   stopAlarmSound() {
-    try {
-      this.audio.pause();
-      this.audio.currentTime = 0;
-    } catch (e) { }
+    this.alarmSound.stop();
   }
 
   // ---------------- Manual Input (simulate radar / UAV from the UI) ----------------
@@ -4727,11 +4726,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   playAlarmAudio(): void {
-    this.audio.src = "../../../assets/audio/alarm.wav";
-    this.audio.loop = true;
-    this.audio.load();
-    const playing: any = this.audio.play();
-    if (playing && playing.catch) playing.catch(() => { }); // browser may block sound until the page is clicked
+    this.alarmSound.play(); // silent while muted from the header; rings on unmute if still unacknowledged
   }
 
   // Add Sensors

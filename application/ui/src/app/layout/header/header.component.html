@@ -209,6 +209,33 @@
                                 <img class="theme-icon" src="assets/Theme-24px.svg" />
                             </a>
                         </li>
+                        <!-- Alarm sound: on = speaker; click for Stop this sound / Mute 5 min / 30 min / until turned on.
+                             Muted = amber chip with the time left; click it to turn the sound on again. Alarms still
+                             appear in the list, on the map and on the bell; only the sound is off. -->
+                        <li class="nav-item p-0 m-0 alarm-sound" *ngIf="soundState as snd">
+                            <span *ngIf="!snd.muted" class="btn nav-link p-0 m-0" dropdown placement="bottom right">
+                                <a href id="alarm-sound-link" dropdownToggle (click)="false" title="Alarm sound: on"
+                                    aria-controls="alarm-sound-dropdown" aria-label="Alarm sound on. Open mute options">
+                                    <i class="fa fa-volume-up alarm-sound-icon" aria-hidden="true"></i>
+                                </a>
+                                <ul id="alarm-sound-dropdown" *dropdownMenu class="dropdown-menu dropdown-menu-right"
+                                    role="menu" aria-labelledby="alarm-sound-link">
+                                    <li class="dropdown-header">Alarm sound</li>
+                                    <li><a class="dropdown-item" href (click)="alarmSound.stop(); false">Stop this sound</a></li>
+                                    <li class="dropdown-divider"></li>
+                                    <li><a class="dropdown-item" href (click)="alarmSound.mute(5); false">Mute 5 min</a></li>
+                                    <li><a class="dropdown-item" href (click)="alarmSound.mute(30); false">Mute 30 min</a></li>
+                                    <li><a class="dropdown-item" href (click)="alarmSound.mute(null); false">Mute until I turn it on</a></li>
+                                </ul>
+                            </span>
+                            <button *ngIf="snd.muted" type="button" class="alarm-muted-chip" [class.waiting]="snd.waiting"
+                                (click)="alarmSound.unmute()"
+                                [title]="snd.waiting ? 'Alarm sound muted. An unacknowledged alarm is waiting. Click to turn the sound on.' : 'Alarm sound muted. Click to turn it on.'">
+                                <i class="fa fa-volume-off" aria-hidden="true"></i>
+                                <span>MUTED</span>
+                                <span *ngIf="snd.remainingS !== null" class="alarm-muted-time">{{ muteLeft(snd.remainingS) }}</span>
+                            </button>
+                        </li>
                         <li class="nav-item p-0 m-0">
                             <a class="btn nav-link p-0 m-0" aria-controls="settings-link-dropdown" title="Notifications"
                                 *ngIf="isSignedIn">

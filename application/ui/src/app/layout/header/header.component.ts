@@ -30,6 +30,7 @@ export interface form {
 
 import { isValidTrackId, radarTrackIdOf } from 'src/app/shared/track-id';
 import { AlarmActionService } from 'src/app/services/alarm-action.service';
+import { AlarmSoundService, AlarmSoundState } from 'src/app/services/alarm-sound.service';
 @Component({
   selector: "app-header",
   templateUrl: "./header.component.html",
@@ -105,6 +106,15 @@ export class HeaderComponent implements OnInit, OnDestroy {
   translationLang: any = [];
   alarmsLimit: boolean = true;
 
+  soundState: AlarmSoundState = null;
+
+  /** "4:59" for the muted chip. */
+  muteLeft(s: number): string {
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return m + ":" + (r < 10 ? "0" : "") + r;
+  }
+
   constructor(
     private postAnalysisService: PostAnalysisService,
     public router: Router,
@@ -117,8 +127,10 @@ export class HeaderComponent implements OnInit, OnDestroy {
     private formBuilder: FormBuilder,
     public themeService: ThemeService,
     public documentService: DocumentService,
-    private alarmActions: AlarmActionService
+    private alarmActions: AlarmActionService,
+    public alarmSound: AlarmSoundService
   ) {
+    this.alarmSound.state$.subscribe((st) => (this.soundState = st));
     // Acknowledged or cleared in the alarm list -> no longer a "new alarm" on the bell
     this.alarmActions.actions$.subscribe((ev: any) => {
       if (ev && (ev.action === "ack" || ev.action === "reject")) this.removeAlarmNotification(ev.alarmId);

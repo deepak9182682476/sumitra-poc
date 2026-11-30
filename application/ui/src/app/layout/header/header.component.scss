@@ -531,3 +531,51 @@ ng-scrollbar.notify-list {
 @media (pointer: coarse) {
     .notify-item .notify-btn { width: 36px; height: 36px; font-size: 14px; }
 }
+
+/* Alarm sound on / muted (next to the notifications bell) */
+.alarm-sound {
+    display: flex;
+    align-items: center;
+    .alarm-sound-icon {
+        font-size: 22px;
+        width: 24px;
+        text-align: center;
+        color: var(--icon-color, #ffffff);
+        opacity: 0.9;
+        vertical-align: middle;
+    }
+    a:hover .alarm-sound-icon { opacity: 1; }
+    .dropdown-header { font-size: 12px; }
+    .alarm-muted-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 28px;
+        padding: 0 10px;
+        border: 1px solid #f0a020;
+        border-radius: 14px;
+        background: rgba(240, 160, 32, 0.18);
+        color: #f6b440;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+        cursor: pointer;
+        .fa { font-size: 16px; }
+        .alarm-muted-time { font-variant-numeric: tabular-nums; font-weight: 500; }
+        &:hover { background: rgba(240, 160, 32, 0.3); }
+        &:focus-visible { outline: 2px solid #f6b440; outline-offset: 2px; }
+        /* an unacknowledged alarm is waiting: border pulses so a muted screen is still noticed */
+        &.waiting { animation: alarm-muted-pulse 1.2s ease-in-out infinite; }
+    }
+}
+@keyframes alarm-muted-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(240, 160, 32, 0.0); border-color: #f0a020; }
+    50% { box-shadow: 0 0 0 4px rgba(240, 160, 32, 0.35); border-color: #ffd27a; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .alarm-sound .alarm-muted-chip.waiting { animation: none; border-width: 2px; }
+}
+@media (pointer: coarse) {
+    .alarm-sound .alarm-muted-chip { height: 36px; }
+}
