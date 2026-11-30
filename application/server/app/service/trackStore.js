@@ -76,6 +76,7 @@ function savePoint(p) {
 
 // A "track" in the dashboard = one continuous sighting of a track id.
 // If the same id has no point for GAP_SECONDS it starts a new track (radars re-use ids).
+// Since Dec 2026 the integrator also marks a re-used number (raw.uid changes): that starts a new track at once.
 const GAP_SECONDS = 300;
 
 function summary({ from, to, trackId, limit }) {
@@ -85,14 +86,21 @@ function summary({ from, to, trackId, limit }) {
         SELECT track_id, ts, latitude, longitude, range_km, speed,
                lag(ts)        OVER w AS prev_ts,
                lag(latitude)  OVER w AS prev_lat,
-               lag(longitude) OVER w AS prev_lon
+               lag(longitude) OVER w AS prev_lon,
+               raw->>'uid'        AS uid,
+               raw->>'uid_reason' AS uid_reason,
+               lag(raw->>'uid') OVER w AS prev_uid
         FROM track_points
         WHERE ts >= :from AND ts <= :to ${trackId ? "AND track_id = :trackId" : ""}
           AND track_id !~ :zeroRe
         WINDOW w AS (PARTITION BY track_id ORDER BY ts)
      ), s AS (
         SELECT *,
-               CASE WHEN prev_ts IS NULL OR ts - prev_ts > make_interval(secs => :gap) THEN 1 ELSE 0 END AS new_s
+               CASE WHEN prev_ts IS NULL OR ts - prev_ts > make_interval(secs => :gap)
+                      -- integrator uid changed = radar re-used the number (not when it only restarted)
+                      OR (uid IS NOT NULL AND prev_uid IS NOT NULL AND uid <> prev_uid
+                          AND COALESCE(uid_reason, '') <> 'first_seen')
+                    THEN 1 ELSE 0 END AS new_s
         FROM p
      ), s2 AS (
         SELECT *,

@@ -791,6 +791,9 @@ async function newOccurrence(alarmInfo, prev) {
   try {
     let reason = null;
     if (prev && prev.event_type == 2) reason = "its previous alarm was cleared";
+    // The integrator confirmed a different target under the same number (track.uid changed: far from the
+    // old one, or an impossible jump): always a new alarm, whatever NEW_ALARM_AFTER_GAP says.
+    else if (alarmInfo.radar_reused) reason = "the radar re-used the number for a new target";
     // A track that comes back after a gap while its alarm is still OPEN keeps that same alarm (one card per track id).
     // Earlier a gap of more than GAP_SECONDS also created a second alarm for the same track id;
     // set NEW_ALARM_AFTER_GAP=on in .env to bring that back.
