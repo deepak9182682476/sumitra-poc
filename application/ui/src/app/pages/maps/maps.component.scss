@@ -2352,3 +2352,28 @@ app-sidebar ng-scrollbar {
    so the header keeps only "exit full screen" and "close" (normal panel unchanged). */
 .video-sec:fullscreen > .panel-header .hdr-action,
 .video-sec:fullscreen > .panel-header .uav-hdr-btn { display: none !important; }
+
+/* UAV full screen: the first section starts right under the header (no blank band while there is no telemetry),
+   the spare height still goes evenly between the sections, the camera / drone pads are larger when the screen
+   is tall enough, and the four detection buttons show their full labels ("Track point" was cut to "Track poi..."). */
+.video-sec:fullscreen > .uav-ctl {
+  > .uav-fs-label:first-child,
+  > .uav-telemetry + .uav-fs-label { margin-top: 10px; }
+  .fs-big-btn { padding: 0 3px; }
+  .fs-big-btn span { font-size: 11.5px; }
+}
+@media (min-height: 700px) {
+  .video-sec:fullscreen > .uav-ctl {
+    .remote {
+      width: 132px;
+      height: 132px;
+      .r-btn { width: 40px; height: 40px; font-size: 22px; }
+      .r-up    { top: 0;    left: 46px; }
+      .r-down  { bottom: 0; left: 46px; }
+      .r-left  { left: 0;   top: 46px; }
+      .r-right { right: 0;  top: 46px; }
+      .r-center { left: 46px; top: 46px; width: 40px; height: 40px; }
+    }
+    .turn-btn { height: 32px; font-size: 11.5px; padding: 0 7px; }
+  }
+}
