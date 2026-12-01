@@ -32,6 +32,14 @@
     </div>
   </div>
 
+  <!-- Camera angle from /health (the stick numbers above are speeds -1..1, not angles) -->
+  <div class="joy-angle" *ngIf="position" title="Camera angle now. The stick sends a speed, not an angle.">
+    <span class="k">PAN</span><span class="v">{{ panDegText }}</span>
+    <span class="k">TILT</span><span class="v" [class.limit]="tiltAtLimit"
+          [attr.title]="tiltAtLimit ? 'tilt limit' : null">{{ tiltDegText }}</span>
+    <span class="sent" *ngIf="angleSent" title="Last angle sent to the camera, not the camera's own read-back">(sent)</span>
+  </div>
+
   <div class="joy-zoombar" [title]="'Zoom position, ' + (lens === 'ir' ? 'Thermal' : 'Day') + ' lens'">
     <span class="lens">{{ lens === 'ir' ? 'IR' : 'EO' }}</span>
     <span class="bar"><span class="fill" [style.width.%]="zoomPercent"></span></span>

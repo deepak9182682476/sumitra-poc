@@ -43,6 +43,9 @@ export class CameraJoystickComponent implements OnDestroy {
   offReason = '';           // why it is disabled
   message = '';             // last answer that needs the operator (lock, Home, ...)
   zoomInfo: any = null;     // joystick.zoom from /health: {eo: {position, max, digital}, ir: {...}}
+  // Camera angle from /health "position" (guide §4.10): {pan_deg, tilt_deg, source, tilt_at_limit, ...}.
+  // null = this integrator build does not send it: the angle line is not shown.
+  position: any = null;
 
   private timer: any = null;
   private inFlight = false;
@@ -75,6 +78,7 @@ export class CameraJoystickComponent implements OnDestroy {
       this.setEnabled(true, '');
     }
     if (j && j.zoom) this.zoomInfo = j.zoom;
+    this.position = h.position && typeof h.position === 'object' ? h.position : null;
     // (the panel reads "control" from its own /health poll; emitting here, inside change detection, is not allowed)
   }
 
@@ -95,6 +99,29 @@ export class CameraJoystickComponent implements OnDestroy {
     if (!z) return '';
     const pos = z.position == null ? 'not read yet' : z.position + ' / ' + z.max;
     return pos + (z.digital && z.digital > 1 ? '  ×' + z.digital : '');
+  }
+
+  // ---------------- camera angle (read-only, from /health) ----------------
+  // The stick sends a speed (-1..1), not an angle, so the operator reads the real angle here.
+
+  private angleKnown(v: any): boolean {
+    return !!this.position && this.position.source !== 'unknown' && v !== null && v !== undefined && isFinite(Number(v));
+  }
+  get panDegText(): string {
+    const v = this.position && this.position.pan_deg;
+    return this.angleKnown(v) ? Number(v).toFixed(1) + '°' : '--';
+  }
+  get tiltDegText(): string {
+    const v = this.position && this.position.tilt_deg;
+    if (!this.angleKnown(v)) return '--';
+    const n = Math.round(Number(v) * 10) / 10;
+    return (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toFixed(1) + '°';   // + is up
+  }
+  get angleSent(): boolean { return !!this.position && this.position.source === 'commanded'; }
+  get tiltAtLimit(): string {
+    if (!this.angleKnown(this.position && this.position.tilt_deg)) return null;   // no angle shown: no limit either
+    const l = this.position.tilt_at_limit;
+    return l === 'min' || l === 'max' ? l : null;
   }
 
   // ---------------- stick (pointer events: mouse, touch, pen) ----------------
@@ -337,7 +364,8 @@ export class CameraJoystickComponent implements OnDestroy {
     this.toastr.warning(text);
   }
 
-  // While held, read the zoom position every second so the bar moves (the panel's own poll is every 5 s).
+  // While anything is held (pan, tilt or zoom), read /health every second so the zoom bar and the pan / tilt angle
+  // move (the panel's own poll is every 5 s); one last read 0.7 s after release.
   private startZoomPoll() {
     if (this.zoomPollTimer) { clearTimeout(this.zoomPollTimer); this.zoomPollTimer = null; }
     const tick = () => {

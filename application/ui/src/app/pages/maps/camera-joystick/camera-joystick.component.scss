@@ -135,6 +135,19 @@ $warn: #ffb300;
   &.warn { color: $warn; }
 }
 
+// Camera angle (read-only): a little larger than the stick numbers, it is what the operator reads
+.joy-angle {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 11px;
+  white-space: nowrap;
+  .k { color: $label; }
+  .v { color: $text; min-width: 46px; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .v.limit { color: $warn; }
+  .sent { color: $label; opacity: 0.7; font-size: 0.9em; }
+}
+
 // Full screen: larger, like the other controls in the side column
 // The side column there is only ~340px wide: stick + rocker on one row, readings and STOP on a full-width row below.
 :host-context(.video-sec:fullscreen) {
@@ -150,4 +163,5 @@ $warn: #ffb300;
   .joy-stop { flex: 0 0 96px; height: 40px; font-size: 14px; border-radius: 6px; }
   .joy-zoombar { height: 22px; font-size: 13px; .bar { height: 10px; } .lens { width: 24px; } .txt { min-width: 130px; } }
   .joy-msg { font-size: 13px; }
+  .joy-angle { font-size: 15px; gap: 8px; .v { min-width: 64px; } }
 }
