@@ -1,6 +1,7 @@
-import { HttpInterceptor, HttpHandler, HttpEvent, HttpRequest } from '@angular/common/http';
+import { HttpInterceptor, HttpHandler, HttpEvent, HttpRequest, HttpErrorResponse } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, throwError, TimeoutError } from 'rxjs';
+import { catchError, timeout } from 'rxjs/operators';
 import { CommonService } from 'src/app/services/common.service';
 import { server_info } from 'src/config/config';
 
@@ -18,11 +19,42 @@ export class HttpInterceptorService implements HttpInterceptor {
             });
         }
         // Drone integrator API (:7999): "Authorization: Bearer <API_AUTH_TOKEN>" when a token is set in config.ts
-        const droneApi = String((server_info as any).DRONE_API || '');
-        const droneToken = String((server_info as any).DRONE_API_TOKEN || '');
-        if (droneToken && droneApi && req.url.startsWith(droneApi)) {
-            req = req.clone({ headers: req.headers.set('Authorization', 'Bearer ' + droneToken) });
-        }
-        return next.handle(req);
+        // (earlier: token on the drone API only)
+        // const droneApi = String((server_info as any).DRONE_API || '');
+        // const droneToken = String((server_info as any).DRONE_API_TOKEN || '');
+        // if (droneToken && droneApi && req.url.startsWith(droneApi)) {
+        //     req = req.clone({ headers: req.headers.set('Authorization', 'Bearer ' + droneToken) });
+        // }
+
+        // Integrator APIs: camera (:8000) and drone (:7999). Guide v3.1 §2, review M3 / M4.
+        const cfg: any = server_info;
+        const cameraApi = String(cfg.CAMERA_API || '');
+        const droneApi = String(cfg.DRONE_API || '');
+        const isIntegrator = (cameraApi && req.url.startsWith(cameraApi)) || (droneApi && req.url.startsWith(droneApi));
+        if (!isIntegrator) { return next.handle(req); }
+
+        // M3: Bearer token on BOTH services when the site switches auth on ('' = auth off)
+        const token = String(cfg.INTEGRATOR_API_TOKEN || cfg.DRONE_API_TOKEN || '');
+        if (token) { req = req.clone({ headers: req.headers.set('Authorization', 'Bearer ' + token) }); }
+        // Label our requests in the integrator's request log (switch off in config.ts if the browser blocks it)
+        if (cfg.SEND_X_CLIENT !== false) { req = req.clone({ headers: req.headers.set('X-Client', 'sumitra-c2') }); }
+
+        // M4: client timeouts - 8 s for /visual_track/* (they wait for the drone's ACK), 3 s for everything else
+        const ms = req.url.indexOf('/visual_track/') !== -1
+            ? Number(cfg.INTEGRATOR_VISUAL_TRACK_TIMEOUT_MS || 8000)
+            : Number(cfg.INTEGRATOR_TIMEOUT_MS || 3000);
+        return next.handle(req).pipe(
+            timeout(ms),
+            catchError((err) => {
+                if (err instanceof TimeoutError) {
+                    // status 0 = not reachable: the screens already show "<server> not reachable" for it
+                    return throwError(new HttpErrorResponse({
+                        url: req.url, status: 0, statusText: 'Timeout',
+                        error: { status: 'error', message: 'No answer within ' + (ms / 1000) + ' s (not reachable)' },
+                    }));
+                }
+                return throwError(err);
+            })
+        );
     }
 }

@@ -1,19 +1,20 @@
 <div class="th-panel" [class.max]="maximized" cdkDrag cdkDragBoundary="body" [cdkDragDisabled]="maximized || isResizing">
   <!-- Resize handles on edges & corners -->
-  <div class="resize-handle resize-n"  (mousedown)="startResize($event, 'n')"  *ngIf="!maximized"></div>
-  <div class="resize-handle resize-s"  (mousedown)="startResize($event, 's')"  *ngIf="!maximized"></div>
-  <div class="resize-handle resize-w"  (mousedown)="startResize($event, 'w')"  *ngIf="!maximized"></div>
-  <div class="resize-handle resize-e"  (mousedown)="startResize($event, 'e')"  *ngIf="!maximized"></div>
-  <div class="resize-handle resize-nw" (mousedown)="startResize($event, 'nw')" *ngIf="!maximized"></div>
-  <div class="resize-handle resize-ne" (mousedown)="startResize($event, 'ne')" *ngIf="!maximized"></div>
-  <div class="resize-handle resize-sw" (mousedown)="startResize($event, 'sw')" *ngIf="!maximized"></div>
-  <div class="resize-handle resize-se" (mousedown)="startResize($event, 'se')" *ngIf="!maximized"></div>
+  <div class="resize-handle resize-n"  (mousedown)="startResize($event, 'n')" (touchstart)="startResize($event, 'n')"  *ngIf="!maximized"></div>
+  <div class="resize-handle resize-s"  (mousedown)="startResize($event, 's')" (touchstart)="startResize($event, 's')"  *ngIf="!maximized"></div>
+  <div class="resize-handle resize-w"  (mousedown)="startResize($event, 'w')" (touchstart)="startResize($event, 'w')"  *ngIf="!maximized"></div>
+  <div class="resize-handle resize-e"  (mousedown)="startResize($event, 'e')" (touchstart)="startResize($event, 'e')"  *ngIf="!maximized"></div>
+  <div class="resize-handle resize-nw" (mousedown)="startResize($event, 'nw')" (touchstart)="startResize($event, 'nw')" *ngIf="!maximized"></div>
+  <div class="resize-handle resize-ne" (mousedown)="startResize($event, 'ne')" (touchstart)="startResize($event, 'ne')" *ngIf="!maximized"></div>
+  <div class="resize-handle resize-sw" (mousedown)="startResize($event, 'sw')" (touchstart)="startResize($event, 'sw')" *ngIf="!maximized"></div>
+  <div class="resize-handle resize-se" (mousedown)="startResize($event, 'se')" (touchstart)="startResize($event, 'se')" *ngIf="!maximized"></div>
 
   <div class="th-head" cdkDragHandle title="Drag to move">
     <span>Track History</span>
     <span class="th-head-icons">
-      <i class="fa" [ngClass]="maximized ? 'fa-compress' : 'fa-expand'" (click)="maximized = !maximized" [title]="maximized ? 'Restore' : 'Maximize'"></i>
-      <i class="fa fa-times" (click)="unselect(); close.emit()" title="Close"></i>
+      <!-- (mousedown)/(touchstart) stop here so a tap on these buttons never starts a panel drag (tablet) -->
+      <i class="fa th-hbtn" [ngClass]="maximized ? 'fa-compress' : 'fa-expand'" (mousedown)="$event.stopPropagation()" (touchstart)="$event.stopPropagation()" (click)="maximized = !maximized" [title]="maximized ? 'Restore' : 'Maximize'"></i>
+      <i class="fa fa-times th-hbtn" (mousedown)="$event.stopPropagation()" (touchstart)="$event.stopPropagation()" (click)="unselect(); close.emit()" title="Close"></i>
     </span>
   </div>
 
@@ -54,7 +55,7 @@
     <div class="th-pie-title">Alarm actions ({{ pieRangeText }}): <b>{{ pieTotal }}</b></div>
     <div class="th-pie-body" *ngIf="pieTotal">
       <svg viewBox="0 0 160 160" class="th-pie-svg">
-        <ng-container *ngFor="let s of pieSlices">
+        <ng-container *ngFor="let s of pieSlices; trackBy: trackSlice">
           <path *ngIf="s.count" class="th-slice" fill-rule="evenodd"
             [attr.d]="s.path" [attr.fill]="s.color"
             [attr.transform]="isPopped(s.key) ? s.pop : null"
@@ -65,7 +66,7 @@
         <text x="80" y="97" text-anchor="middle" class="th-pie-lbl">{{ centerLabel }}</text>
       </svg>
       <ul class="th-pie-legend">
-        <li *ngFor="let s of legendSlices" [class.zero]="!s.count" [class.dim]="isDim(s.key)" [class.active]="pieSelected === s.key"
+        <li *ngFor="let s of legendSlices; trackBy: trackSlice" [class.zero]="!s.count" [class.dim]="isDim(s.key)" [class.active]="pieSelected === s.key"
           (mouseenter)="hoverSlice(s.key)" (mouseleave)="hoverSlice(null)" (click)="selectSlice(s.key)"
           [title]="s.count ? 'Click to list these alarms' : 'No alarms in this group'">
           <span class="th-dot" [style.background]="s.color"></span>
@@ -86,7 +87,7 @@
       <table class="th-pie-table">
         <thead><tr><th>Alarm</th><th>Track ID</th><th>Actions (time)</th></tr></thead>
         <tbody>
-          <tr *ngFor="let a of selectedAlarms">
+          <tr *ngFor="let a of selectedAlarms; trackBy: trackAlarm">
             <td>{{ a.alarmNo ? 'Alarm - ' + a.alarmNo : '-' }}</td>
             <td>{{ a.alarmId }}</td>
             <td>
@@ -119,7 +120,7 @@
           <tr><th>Alarm</th><th>Track ID</th><th>Zone</th><th>Raised</th><th>Acknowledged</th><th>Response</th><th>Cleared</th><th>UAV sent</th><th>Return Home</th><th>Status</th></tr>
         </thead>
         <tbody>
-          <tr *ngFor="let r of logVisible">
+          <tr *ngFor="let r of logVisible; trackBy: trackAlarm">
             <td>{{ r.alarmNo != null ? 'Alarm - ' + r.alarmNo : '-' }}</td>
             <td>{{ r.trackId }}</td>
             <td>{{ r.zone ? 'zone-' + r.zone : '-' }}</td>
@@ -173,7 +174,7 @@
     <table class="th-table" *ngIf="filteredTracks.length">
       <thead>
         <tr>
-          <th>Track ID</th><th>First Seen</th><th>Last Seen</th><th>Duration</th><th>Positions</th><th>Distance</th><th title="As reported by the radar">Max Speed</th><th>Actions</th>
+          <th>Track ID</th><th>First Seen</th><th>Last Seen</th><th>Duration</th><th>Positions</th><th>Distance</th><th title="As reported by the radar">Max Speed (m/s)</th><th>Actions</th>
         </tr>
       </thead>
       <tbody>
@@ -201,7 +202,7 @@
           <tr class="th-detail" *ngIf="key(t) === selectedKey">
             <td colspan="8">
               Start: {{ coord(t.start_lat, t.start_lon) }} &nbsp;|&nbsp; End: {{ coord(t.end_lat, t.end_lon) }}
-              &nbsp;|&nbsp; Range: {{ n1(t.min_range_km) }} - {{ n1(t.max_range_km) }} km &nbsp;|&nbsp; Avg speed: {{ n1(t.avg_speed) }}
+              &nbsp;|&nbsp; Range: {{ n1(t.min_range_km) }} - {{ n1(t.max_range_km) }} km &nbsp;|&nbsp; Avg speed: {{ n1(t.avg_speed) }} m/s
             </td>
           </tr>
         </ng-container>

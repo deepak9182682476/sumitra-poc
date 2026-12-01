@@ -231,6 +231,7 @@ export class TrackHistoryComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.stopPieTimer();
+    this.stopTouchResize();
   }
 
   private stopPieTimer(): void {
@@ -269,8 +270,17 @@ export class TrackHistoryComponent implements OnInit, OnDestroy {
   }
 
   hoverSlice(key: string | null): void {
-    this.pieHover = key && this.pieCounts[key] ? key : null;
+    // this.pieHover = key && this.pieCounts[key] ? key : null;   // earlier
+    // Same slice again -> change nothing. On iPad a tap fires mouseenter; without this guard (and trackBy below)
+    // every update re-created the slice under the finger, which fired mouseenter again: an endless loop (page froze).
+    const next = key && this.pieCounts[key] ? key : null;
+    if (next === this.pieHover) return;
+    this.pieHover = next;
   }
+
+  // trackBy: keep the same DOM elements between updates (the lists below are rebuilt by getters on every update)
+  trackSlice(_i: number, s: { key: string }): string { return s.key; }
+  trackAlarm(i: number, a: any): any { return a && a.alarmId != null ? a.alarmId : i; }
 
   isDim(key: string): boolean {
     const focus = this.pieHover || this.pieSelected;
@@ -468,7 +478,7 @@ export class TrackHistoryComponent implements OnInit, OnDestroy {
   }
 
   exportExcel() {
-    const head = ["Track ID", "First Seen", "Last Seen", "Duration (s)", "Positions", "Distance (m)", "Start Lat", "Start Lon", "End Lat", "End Lon", "Max Speed", "Avg Speed", "Min Range km", "Max Range km"];
+    const head = ["Track ID", "First Seen", "Last Seen", "Duration (s)", "Positions", "Distance (m)", "Start Lat", "Start Lon", "End Lat", "End Lon", "Max Speed (m/s)", "Avg Speed (m/s)", "Min Range km", "Max Range km"];
     const keys = ["track_id", "first_seen", "last_seen", "duration_s", "points", "distance_m", "start_lat", "start_lon", "end_lat", "end_lon", "max_speed", "avg_speed", "min_range_km", "max_range_km"];
     const data = this.tracks.map((t) => keys.map((k) => t[k] !== null && t[k] !== undefined ? t[k] : ""));
     const ws = XLSX.utils.aoa_to_sheet([head, ...data]);
@@ -482,7 +492,7 @@ export class TrackHistoryComponent implements OnInit, OnDestroy {
 
   exportPdf() {
     // Generate a clean HTML table and open print dialog (Save as PDF)
-    const head = ["Track ID", "First Seen", "Last Seen", "Duration", "Positions", "Distance", "Max Speed"];
+    const head = ["Track ID", "First Seen", "Last Seen", "Duration", "Positions", "Distance", "Max Speed (m/s)"];
     const rows = this.tracks.map((t) =>
       "<tr>" +
       "<td>" + (t.track_id || "") + "</td>" +
@@ -533,7 +543,7 @@ tr:nth-child(even) td{background:#f7f7f7}
     ev.stopPropagation();
     this.rowExportOpen = null;
     const head = ["ts", "latitude", "longitude", "range_km", "azimuth", "speed", "heading", "source"];
-    const headLabels = ["Timestamp", "Latitude", "Longitude", "Range (km)", "Azimuth", "Speed", "Heading", "Source"];
+    const headLabels = ["Timestamp", "Latitude", "Longitude", "Range (km)", "Azimuth", "Speed (m/s)", "Heading", "Source"];
     const fileBase = "track_" + t.track_id + "_" + this.stamp(new Date(t.first_seen));
 
     this.fetchPoints(t, (pts) => {
@@ -663,25 +673,62 @@ tr:nth-child(even) td{background:#f7f7f7}
   }
 
   // ---------- Edge / corner resize ----------
-  startResize(event: MouseEvent, dir: string) {
+  // startResize(event: MouseEvent, dir: string) {   // earlier: mouse only (tablets could not resize)
+  startResize(event: MouseEvent | TouchEvent, dir: string) {
     event.preventDefault();
     event.stopPropagation();
+    const pt = this.pointOf(event);
+    if (!pt) return;
     this.isResizing = true;
     this.resizeDir = dir;
-    this.resizeStartX = event.clientX;
-    this.resizeStartY = event.clientY;
+    this.resizeStartX = pt.x;
+    this.resizeStartY = pt.y;
+    if ((event as TouchEvent).touches) this.listenTouchResize();
     const panel = (event.target as HTMLElement).closest('.th-panel') as HTMLElement;
     if (!panel) return;
     const r = panel.getBoundingClientRect();
-    this.startRect = { top: r.top, left: r.left, width: r.width, height: r.height };
+    // this.startRect = { top: r.top, left: r.left, width: r.width, height: r.height };   // earlier
+    // After a drag the panel carries a translate() from the drag; the box above includes it. Take it out, or the
+    // resize adds the drag distance a second time and the panel jumps.
+    let tx = 0, ty = 0;
+    try {
+      const m = getComputedStyle(panel).transform;
+      const v = m && m !== 'none' ? m.match(/matrix(3d)?\(([^)]+)\)/) : null;
+      if (v) { const n = v[2].split(',').map(Number); tx = v[1] ? n[12] : n[4]; ty = v[1] ? n[13] : n[5]; }
+    } catch (e) { tx = 0; ty = 0; }
+    this.startRect = { top: r.top - (ty || 0), left: r.left - (tx || 0), width: r.width, height: r.height };
+  }
+
+  // Touch resizing (tablet): document touchmove must be registered as non-passive to stop the page from scrolling
+  private touchMoveFn: any = null;
+  private touchEndFn: any = null;
+  private pointOf(e: any): { x: number; y: number } | null {
+    const t = e && e.touches && e.touches.length ? e.touches[0] : (e && e.changedTouches && e.changedTouches.length ? e.changedTouches[0] : e);
+    return t && typeof t.clientX === 'number' ? { x: t.clientX, y: t.clientY } : null;
+  }
+  private listenTouchResize() {
+    this.stopTouchResize();
+    this.touchMoveFn = (e: TouchEvent) => this.onResizeMove(e);
+    this.touchEndFn = () => { this.onResizeEnd(); this.stopTouchResize(); };
+    document.addEventListener('touchmove', this.touchMoveFn, { passive: false } as any);
+    document.addEventListener('touchend', this.touchEndFn);
+    document.addEventListener('touchcancel', this.touchEndFn);
+  }
+  private stopTouchResize() {
+    if (this.touchMoveFn) document.removeEventListener('touchmove', this.touchMoveFn, { passive: false } as any);
+    if (this.touchEndFn) { document.removeEventListener('touchend', this.touchEndFn); document.removeEventListener('touchcancel', this.touchEndFn); }
+    this.touchMoveFn = null; this.touchEndFn = null;
   }
 
   @HostListener('document:mousemove', ['$event'])
-  onResizeMove(event: MouseEvent) {
+  // onResizeMove(event: MouseEvent) {   // earlier: mouse only
+  onResizeMove(event: MouseEvent | TouchEvent) {
     if (!this.isResizing) return;
     event.preventDefault();
-    const dx = event.clientX - this.resizeStartX;
-    const dy = event.clientY - this.resizeStartY;
+    const pt = this.pointOf(event);
+    if (!pt) return;
+    const dx = pt.x - this.resizeStartX;
+    const dy = pt.y - this.resizeStartY;
     const dir = this.resizeDir;
     const s = this.startRect;
     let newTop = s.top, newLeft = s.left, newW = s.width, newH = s.height;

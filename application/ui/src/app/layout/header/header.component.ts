@@ -28,6 +28,8 @@ export interface form {
   transactionalData: any[];
 }
 
+import { isValidTrackId, radarTrackIdOf } from 'src/app/shared/track-id';
+import { AlarmActionService } from 'src/app/services/alarm-action.service';
 @Component({
   selector: "app-header",
   templateUrl: "./header.component.html",
@@ -114,8 +116,13 @@ export class HeaderComponent implements OnInit, OnDestroy {
     private toastr: ToastrService,
     private formBuilder: FormBuilder,
     public themeService: ThemeService,
-    public documentService: DocumentService
+    public documentService: DocumentService,
+    private alarmActions: AlarmActionService
   ) {
+    // Acknowledged or cleared in the alarm list -> no longer a "new alarm" on the bell
+    this.alarmActions.actions$.subscribe((ev: any) => {
+      if (ev && (ev.action === "ack" || ev.action === "reject")) this.removeAlarmNotification(ev.alarmId);
+    });
     this.eventService.emitter.subscribe((response: any) => {
       if (response.type == "alarms") {
         let message = {
@@ -210,6 +217,10 @@ export class HeaderComponent implements OnInit, OnDestroy {
         }
         if (result && result.type == "system_notification") {
           this.systemNotifications.unshift(result);
+        }
+        // New alarm from the backend (radar via Kafka): count it on the bell
+        if (result && result.category === "alarm" && result.alarmData) {
+          this.addAlarmNotification(result.alarmData);
         }
       });
 
@@ -356,12 +367,71 @@ export class HeaderComponent implements OnInit, OnDestroy {
     });
   }
 
-  updateSystemNotifyStatus(index, status) {
-    if (status) {
-      this.systemNotifications[index].isAck = true;
-    } else {
-      this.systemNotifications.splice(index, 1);
+  // ---- New alarms on the bell ----
+  newAlarmBlink = false;   // bell blinks until the list is opened
+  addAlarmNotification(a: any) {
+    if (!a || !isValidTrackId(a.alarm_id)) return;
+    const key = String(a.alarm_id);
+    // only new / re-raised alarms (event_type 0); acknowledge / clear updates are not new alarms
+    // if (a.event_type !== undefined && a.event_type !== null && Number(a.event_type) !== 0) return;   // earlier
+    // An acknowledge (1) or clear (2) update, e.g. from another operator, removes it from the bell
+    if (a.event_type !== undefined && a.event_type !== null && Number(a.event_type) !== 0) {
+      if (Number(a.event_type) === 1 || Number(a.event_type) === 2) this.removeAlarmNotification(key);
+      return;
     }
+    // already acknowledged or cleared here -> not new
+    if (this.alarmActions.has(key, "ack") || this.alarmActions.has(key, "reject")) return;
+    // one entry per alarm while it is still in the list
+    if (this.systemNotifications.some((n: any) => n && n.alarmKey === key && !n.isCleared)) return;
+    const trackId = radarTrackIdOf(a);
+    const parts = [];
+    if (a.id !== undefined && a.id !== null) parts.push("Alarm " + a.id);
+    if (trackId !== null) parts.push("Track " + trackId);
+    parts.push(a.zone_id ? "zone-" + a.zone_id : "Outside zones");
+    this.systemNotifications.unshift({
+      content: "New alarm: " + parts.join(" \u00b7 "),
+      timestamp: Date.now(),
+      alarmKey: key,
+      // shown as separate lines in the list
+      alarmNo: a.id !== undefined && a.id !== null ? a.id : null,
+      trackId: trackId,
+      zoneText: a.zone_id ? "Zone " + a.zone_id : "Outside zones",
+      isAck: false,
+      isCleared: false,
+    });
+    if (this.systemNotifications.length > 100) this.systemNotifications.length = 100;
+    this.newAlarmBlink = true;
+  }
+
+  /** Drop an alarm from the bell (acknowledged or cleared). */
+  removeAlarmNotification(alarmId: any) {
+    if (alarmId === null || alarmId === undefined) return;
+    const key = String(alarmId);
+    const before = this.systemNotifications.length;
+    this.systemNotifications = this.systemNotifications.filter((n: any) => !(n && n.alarmKey === key));
+    if (this.systemNotifications.length !== before && !this.systemNotifications.some((n: any) => n && n.alarmKey && !n.isAck)) {
+      this.newAlarmBlink = false;
+    }
+  }
+
+  /** Notifications still shown in the list. */
+  get visibleNotifications(): any[] {
+    return this.systemNotifications.filter((n: any) => n && !n.isCleared);
+  }
+  trackNotification(_i: number, n: any): any {
+    return n && n.alarmKey ? "a" + n.alarmKey : (n && (n.id || n.timestamp)) || _i;
+  }
+
+  updateSystemNotifyStatus(index, status) {
+    // if (status) {                                        // earlier: the tick only marked it as seen
+    //   this.systemNotifications[index].isAck = true;
+    // } else {
+    //   this.systemNotifications.splice(index, 1);
+    // }
+    // Tick (status 1) and cross (status 0) both take the entry off the list
+    if (index < 0 || index >= this.systemNotifications.length) return;
+    this.systemNotifications.splice(index, 1);
+    if (!this.systemNotifications.some((n: any) => n && n.alarmKey)) this.newAlarmBlink = false;
   }
 
   /** Get Filter Data */

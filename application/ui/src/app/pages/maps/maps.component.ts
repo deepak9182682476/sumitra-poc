@@ -469,7 +469,29 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
+  // Header tool icons (Manual Input / VMS / Track History) are fixed at right: 200px in the CSS. On iPad Safari the
+  // header's right group (Auto/Manual dropdown, theme, notifications, logout) is wider and covered them, so place the
+  // icons just left of that group, measured on the real device. The CSS value stays as the fallback.
+  private headerToolsTimer: any = null;
+  private placeHeaderTools(): void {
+    try {
+      const tools = document.querySelector(".map-header-tools") as HTMLElement;
+      const group = document.querySelector("app-header .settings-container") as HTMLElement;
+      if (!tools || !group) return;
+      const g = group.getBoundingClientRect();
+      if (!g.width) return;
+      const right = Math.max(8, Math.round(window.innerWidth - g.left + 12));   // 12px gap before the dropdown
+      const want = right + "px";
+      if (tools.style.right !== want) tools.style.right = want;
+    } catch (e) { /* layout aid only */ }
+  }
+  @HostListener("window:resize")
+  onWindowResizeHeaderTools(): void { this.placeHeaderTools(); }
+
   ngAfterViewInit(): void {
+    // keep the header icons clear of the header's right group (it changes width on sign-in, theme, language)
+    this.placeHeaderTools();
+    this.headerToolsTimer = setInterval(() => this.placeHeaderTools(), 1000);
     const routeUrl = this.activatedRoute["_routerState"].snapshot.url;
     let routePath = routeUrl.split("/");
     this.activeRouteUrl = routePath[routePath.length - 1];
@@ -2215,15 +2237,17 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
         // url =
         //   this.dataService.config.LOCAL_MAP_URL +
         //   "/styles/dark-matter/{z}/{x}/{y}.png";
-       // url = 'http://{a-c}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png';
-        url = 'http://localhost:6090/tile/{z}/{x}/{y}.png';
+        // url = 'http://{a-c}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png';
+        url = 'http://localhost:6090/tile/{z}/{x}/{y}.png'; // (old: tablet looked for the map on itself)
+        // url = 'http://' + window.location.hostname + ':6090/tile/{z}/{x}/{y}.png';
       } else if (this.mapParams.Theme === "light") {
         // url =
         //   this.dataService.config.LOCAL_MAP_URL +
         //   "/styles/osm-bright/{z}/{x}/{y}.png";
         // CARTO light tiles need an API key ("API KEY REQUIRED") and don't work offline:
         // use the offline map server, shown in light colours (.light-map-tiles in the scss)
-        url = 'http://localhost:6090/tile/{z}/{x}/{y}.png';
+        // url = 'http://localhost:6090/tile/{z}/{x}/{y}.png';   (old: tablet looked for the map on itself)
+        url = 'http://' + window.location.hostname + ':6090/tile/{z}/{x}/{y}.png';
       } if (this.mapParams.Theme === "satellite") {
         // url =
         // this.dataService.config.LOCAL_SAT_MAP_URL +
@@ -2237,7 +2261,8 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       //url = 'http://{a-c}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png';
       // (removed) url = 'http://localhost:6090/tile/{z}/{x}/{y}.png';  <- this line overwrote the Satellite choice
       if (url == undefined) {
-        url = 'http://localhost:6090/tile/{z}/{x}/{y}.png'; // any other theme -> offline dark map
+        // url = 'http://localhost:6090/tile/{z}/{x}/{y}.png'; // any other theme -> offline dark map   (old: tablet looked for the map on itself)
+        url = 'http://' + window.location.hostname + ':6090/tile/{z}/{x}/{y}.png'; // any other theme -> offline dark map
       }
 
       if (url != undefined) {
@@ -2433,7 +2458,8 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       //     this.dataService.config.LOCAL_SAT_MAP_URL +
       //     "/wmts/gm_layer/gm_grid/{z}/{x}/{y}.png";
       // let url = 'http://{a-c}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
-      let url = 'http://localhost:6090/tile/{z}/{x}/{y}.png'
+      // let url = 'http://localhost:6090/tile/{z}/{x}/{y}.png'   (old: tablet looked for the map on itself)
+      let url = 'http://' + window.location.hostname + ':6090/tile/{z}/{x}/{y}.png'
       if (this.mapParams.Theme === "dark") {
         url =
           this.dataService.config.LOCAL_MAP_URL +
@@ -2447,7 +2473,8 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
         //   "/styles/osm-bright/{z}/{x}/{y}.png";
         // CARTO light tiles need an API key ("API KEY REQUIRED") and don't work offline:
         // use the offline map server, shown in light colours (.light-map-tiles in the scss)
-        url = 'http://localhost:6090/tile/{z}/{x}/{y}.png';
+        // url = 'http://localhost:6090/tile/{z}/{x}/{y}.png';   (old: tablet looked for the map on itself)
+        url = 'http://' + window.location.hostname + ':6090/tile/{z}/{x}/{y}.png';
       } if (this.mapParams.Theme === "satellite") {
         // url =
         //   this.dataService.config.LOCAL_SAT_MAP_URL +
@@ -2902,6 +2929,11 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   private camOk(message: string, res: any) {
     console.log(message, res);
     this.toastr.success(message);
+    // S3: /tracker answers carry visual_lock - show the new lock state at once, then re-read camera health
+    if (res && res.visual_lock && typeof res.visual_lock === "object") {
+      this.camHealth = { ...(this.camHealth || {}), visual_lock: res.visual_lock };
+    }
+    this.pollCamHealth();
   }
 
   private camFail(err: any) {
@@ -2938,6 +2970,15 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       (h: any) => { this.camHealth = h; this.camLink = "up"; },
       () => { this.camHealth = null; this.camLink = "down"; }
     );
+  }
+  // S3 (integrator review): camera state from GET :8000/health - radar tracking track and visual lock
+  get camTrackingTrackId(): any {
+    const h = this.camHealth;
+    return h && h.tracking_active_track_id != null ? h.tracking_active_track_id : null;
+  }
+  get camVisualLock(): string {
+    const h = this.camHealth;
+    return h && h.visual_lock && h.visual_lock.commanded ? String(h.visual_lock.commanded) : null;
   }
   get camHealthTitle(): string {
     const h = this.camHealth;
@@ -3134,11 +3175,13 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       (res: any) => {
         this.uavDetectionBusy = false;
         if (res && res.status === "error") { this.toastr.error(res.message || "Drone server returned an error"); return; }
-        this.uavDetectionOn = turnOn; // only changes when the drone accepted it
-        this.droneOk(turnOn ? "Detection mode on" : "Detection mode off");
+        // only changes when the drone accepted it; drone_api answers {"status":"ok","detection_enabled":true|false}
+        this.uavDetectionOn = res && typeof res.detection_enabled === "boolean" ? res.detection_enabled : turnOn;
+        this.droneOk(this.uavDetectionOn ? "Detection mode on" : "Detection mode off");
       },
       (err: any) => {
         this.uavDetectionBusy = false;
+        if (err && err.status === 504) { this.toastr.error("Drone did not acknowledge detection " + (turnOn ? "on" : "off") + " (timeout) - try again."); return; }
         this.droneFail(err);
       }
     );
@@ -3269,22 +3312,92 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
           this.showUavPickStatus("Not sent: " + m);
           return;
         }
-        this.droneOk(okMsg);
-        this.showUavPickStatus(okMsg);
+        const st = res && typeof res.status === "string" ? res.status.toUpperCase() : "";
+        // S1 (integrator review, guide v3.1 §5.6): in drone_api mode a 2xx ALWAYS means locked -
+        // "LOCK_FAILED" / "PENDING" never come in a 2xx there (failures are HTTP errors, handled below).
+        // The two checks below are kept for the old ICD mode only.
+        if (this.uavIcdMode && st === "LOCK_FAILED") {
+          this.toastr.warning("No target locked at x " + sendX + ", y " + sendY + " - click the target again.");
+          this.showUavPickStatus("No target locked");
+          this.uavTrackingActive = false;
+          return;
+        }
+        if (this.uavIcdMode && st === "PENDING") {
+          this.toastr.info("Locking on target x " + sendX + ", y " + sendY + "...");
+          this.showUavPickStatus("Locking...");
+        } else {
+          this.droneOk(okMsg);
+          this.showUavPickStatus(okMsg);
+        }
         this.uavTrackingActive = true;   // ICD: until STOP / ACK OFF;  drone_api: "status":"tracking" (VISUAL_TRACKING)
-        if (!this.uavIcdMode) this.uavAutoMode = (res && res.auto_mode) || "VISUAL_TRACKING";
+        if (!this.uavIcdMode) {
+          this.uavAutoMode = (res && res.auto_mode) || "VISUAL_TRACKING";
+          // the integrator stops radar pursuit when visual tracking starts: the alarm label now says so
+          if (this.uavMission) this.setUavMission({ ...this.uavMission, mode: "visual" });
+        }
       },
       (err: any) => {
+        const code = err && err.status;
+        const b: any = (err && err.error && typeof err.error === "object") ? err.error : {};
+        // Earlier (kept for the old ICD mode):
+        // if (code === 422 || code === 504) {
+        //   const t = code === 422 ? "No target locked at that point - click the target again." : "Drone did not confirm the target lock (timeout).";
+        //   this.toastr.warning(t);
+        //   this.showUavPickStatus(code === 422 ? "No target locked" : "Lock timeout");
+        //   return;
+        // }
+        if (this.uavIcdMode && (code === 422 || code === 504)) {
+          const t = code === 422 ? "No target locked at that point - click the target again." : "Drone did not confirm the target lock (timeout).";
+          this.toastr.warning(t);
+          this.showUavPickStatus(code === 422 ? "No target locked" : "Lock timeout");
+          return;
+        }
+        // S1 (integrator review, guide v3.1 §5.6) - drone_api mode:
+        if (code === 422) {
+          // the drone answered but did not lock; the integrator puts auto_mode back to IDLE
+          this.uavTrackingActive = false;
+          this.uavAutoMode = typeof b.auto_mode === "string" ? b.auto_mode : "IDLE";
+          if (String(b.result || "").toUpperCase() === "TARGET_MISMATCH" || b.drone_status === "Target_Mismatch") {
+            this.toastr.warning("Click inside a detection box.");
+            this.showUavPickStatus("Not on a detected object - click inside a detection box");
+          } else {
+            const m = b.message || "The drone refused the target.";
+            this.toastr.error(m);
+            this.showUavPickStatus("Refused: " + m);
+          }
+          return;
+        }
+        if (code === 504) {
+          // no answer from the drone yet: it may still lock on, so moves stay blocked (GET /health shows VISUAL_TRACKING)
+          this.uavTrackingActive = true;
+          this.uavAutoMode = "VISUAL_TRACKING";
+          this.toastr.info("Locking... no answer from the drone yet. Use Stop visual tracking or RTL if needed.");
+          this.showUavPickStatus("Locking...");
+          return;
+        }
+        if (code === 409) {
+          // superseded by a later click / stop / RTL, or detection could not be switched on
+          this.toastr.warning(b.message || "Target not taken (another command came first).");
+          this.showUavPickStatus("Not sent: " + (b.message || "superseded"));
+          return;
+        }
         this.droneFail(err);
-        this.showUavPickStatus("Not sent: drone server error");
+        this.showUavPickStatus("Not sent: " + (code > 0 && b.message ? b.message : "drone server error"));
       }
     );
   }
 
   // 5. Stop tracking and loiter (POST /stop_tracking)
   uavStopTracking() {
+    // S2 (integrator review): /stop_tracking is radar pursuit only and always answers 409 during visual tracking
+    if (this.uavTrackLock && !this.droneDemo) {
+      this.toastr.warning("Visual tracking is on - use Stop visual tracking (the ⊘ button) or RTL.");
+      return;
+    }
     if (this.droneDemo) { this.stopDemoPursuit(); this.stopSimUav(); console.log("DEMO: stopped, holding position"); return; }
-    this.droneCall(this.dataService.droneStopTracking(), "Tracking stopped - drone holding position");
+    this.droneCall(this.dataService.droneStopTracking(), "Tracking stopped - drone holding position", () => {
+      if (this.uavMission && this.uavMission.mode !== "visual") this.setUavMission(null);   // no longer flying to that alarm
+    });
   }
 
   // ---------- SDE ICD target tracking state (from the backend: TRACK_STATUS_ACK / DETECTION_STATUS_ACK) ----------
@@ -3294,6 +3407,10 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
 
   // Visual (click-to-track) tracking is on: drone movement, Pursue, Fly To and altitude are locked;
   // camera, Stop tracking and RTL stay allowed (ICD sections 8 / 10, integrator spec section 3).
+  get uavAutoModeText(): string {
+    const t: any = { IDLE: "IDLE", RADAR_PURSUIT: "RADAR PURSUIT", VISUAL_TRACKING: "VISUAL TRACKING" };
+    return t[this.uavAutoMode] || this.uavAutoMode;
+  }
   get uavTrackLock(): boolean {
     return this.uavTrackingActive || this.uavAutoMode === "VISUAL_TRACKING";
   }
@@ -4810,21 +4927,21 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     //   }
     // );
 
-   /* if (this.activeSlewAlarm) {
-      this.activeSlewAlarm.acknowledged_cleared = 10; // Slew TI Stopped
-      this.alarmService.acknowledgeClearAlarms(this.activeSlewAlarm).subscribe(
-        (res) => {
-          if (!res.error) {
-            this.activeSlewAlarm.event_type = 10;
-            this.alarmService.publishUpdatedAlarmData([this.activeSlewAlarm]);
-            this.activeSlewAlarm = null;
-          }
-        },
-        (err) => {
-          console.log("Error updating cancel track event in DB:", err);
-        }
-      );
-    } */
+    /* if (this.activeSlewAlarm) {
+       this.activeSlewAlarm.acknowledged_cleared = 10; // Slew TI Stopped
+       this.alarmService.acknowledgeClearAlarms(this.activeSlewAlarm).subscribe(
+         (res) => {
+           if (!res.error) {
+             this.activeSlewAlarm.event_type = 10;
+             this.alarmService.publishUpdatedAlarmData([this.activeSlewAlarm]);
+             this.activeSlewAlarm = null;
+           }
+         },
+         (err) => {
+           console.log("Error updating cancel track event in DB:", err);
+         }
+       );
+     } */
   }
 
   startTrack(type): void {
@@ -4990,6 +5107,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    if (this.headerToolsTimer) { clearInterval(this.headerToolsTimer); this.headerToolsTimer = null; }
     this.stopCamHealth();
     this.stopDemoFeeds();
     this.stopUavPolling();
@@ -5654,7 +5772,12 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       this.toastr.warning("Nothing to send: move a slider or tick Pan, Tilt or Zoom first.");
       return;
     }
-    body.gimbal_mode = Number(this.ptzControls.gimbal_mode || 0);
+    // body.gimbal_mode = Number(this.ptzControls.gimbal_mode || 0);   // earlier: removed, review M2 - never send gimbal_mode on /move
+    // S3: the camera's own tracker is locked on a target -> a manual pan / tilt may fight it (guide §7.1). The operator cancels first.
+    if (this.camVisualLock && (body.pan !== undefined || body.tilt !== undefined) && !this.useDemoFeed("slew")) {
+      this.toastr.warning("Camera is locked on a target. Press Cancel lock first.");
+      return;
+    }
 
     if (this.useDemoFeed("slew")) {
       if (body.pan !== undefined) this.demoPan = body.pan;
@@ -5732,10 +5855,10 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       if (!this.isResizing) return;
       const dx = moveEvent.clientX - this.startX;
       const dy = moveEvent.clientY - this.startY;
-      
+
       this.slewTiWidth = Math.max(200, Math.min(450, this.startWidth + dx));
       this.slewTiHeightOffset = Math.max(0, Math.min(300, this.startHeightOffset + dy));
-      
+
       this.cdr.detectChanges();
     };
 
@@ -5762,10 +5885,10 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       if (!this.isUavResizing) return;
       const dx = moveEvent.clientX - this.startUavX;
       const dy = moveEvent.clientY - this.startUavY;
-      
+
       this.uavWidth = Math.max(200, Math.min(450, this.startUavWidth + dx));
       this.uavHeight = Math.max(160, Math.min(450, this.startUavHeight + dy));
-      
+
       this.cdr.detectChanges();
     };
 

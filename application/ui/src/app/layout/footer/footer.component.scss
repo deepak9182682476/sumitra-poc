@@ -1,5 +1,6 @@
 .footer-logo {
     position: fixed;
+    bottom: 0px;   /* every screen size (was only set from 769px up, so tablets in portrait lost the footer) */
     padding: 2px;
     background: var(--bg6);
     z-index: 1;

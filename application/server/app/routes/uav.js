@@ -1,7 +1,15 @@
 // SDE Spotter UAV control (ICD SDE-ICD-SPT-001): the UI calls these, the backend sends UDP/JSON to the SDE GCS.
 const router = require("express").Router();
 const icd = require("../service/uavIcd");
-icd.start();
+const env = require("../config/env");
+// icd.start();   // earlier: always bound UDP 3250 / 3257
+// Review S4: the direct SDE route is a second command path to the drone; the integrator (:7999) is the one path now.
+// Off unless LEGACY_PEER_CALLS=on in .env: no UDP ports are bound and every /api/uav call answers 410.
+if (env.legacy_peer_calls) icd.start();
+router.use((req, res, next) => {
+  if (env.legacy_peer_calls) return next();
+  res.status(410).json({ status: "error", message: "Direct SDE route is switched off (LEGACY_PEER_CALLS=off): use the integrator drone API (:7999)" });
+});
 
 function reply(res, r) {
   if (r.ok) return res.json({ status: "sent", sent: r.sent, to: r.to });

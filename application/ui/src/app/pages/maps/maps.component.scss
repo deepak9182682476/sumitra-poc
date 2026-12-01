@@ -2030,7 +2030,13 @@ body.alarms-docked-out #map {
    Slew TI / UAV docked in a fixed column on the right of the map
    (full screen is unchanged: every rule below skips :fullscreen)
    ===================================================================== */
-$cam-dock-w: 320px;
+// $cam-dock-w: 320px;   // earlier: one fixed width for every screen
+// Column width follows the screen: narrower on tablets, wider on big dashboard screens
+:root { --cam-dock-w: 320px; }
+@media screen and (max-width: 1100px) { :root { --cam-dock-w: 280px; } }
+@media screen and (min-width: 1700px) { :root { --cam-dock-w: 380px; } }
+@media screen and (min-width: 2300px) { :root { --cam-dock-w: 460px; } }
+$cam-dock-w: var(--cam-dock-w);
 
 #map.cam-docked {
   box-sizing: border-box;
@@ -2101,7 +2107,7 @@ $cam-dock-w: 320px;
 
 /* "Go to Sundarbans site" button sits on the map's right edge: move it left of the camera column */
 .default-location { transition: transform 0.22s ease; }
-.default-location.cam-docked { transform: translateX(-$cam-dock-w); }
+.default-location.cam-docked { transform: translateX(calc(-1 * #{$cam-dock-w})); }
 
 /* top bar collapsed (no IFF / Early Warning switches): the map takes its 50px */
 @media screen and (min-width: 769px) and (max-width: 1400px) {
@@ -2157,3 +2163,124 @@ $cam-dock-w: 320px;
   i { margin-right: 4px; }
 }
 .video-sec:fullscreen .uav-mission-tag { top: 14px; left: 14px; font-size: 13px; padding: 4px 12px; }
+
+/* ---- integrator auto mode (GET /health auto_mode) + controls locked during visual tracking ---- */
+.uav-auto-mode {
+  margin-left: 6px; padding: 1px 7px; border-radius: 8px;
+  font: 700 9.5px Roboto, Arial, sans-serif; letter-spacing: .04em; color: #fff;
+  background: rgba(120, 130, 140, 0.8);
+  &.m-RADAR_PURSUIT { background: rgba(123, 79, 214, 0.9); }
+  &.m-VISUAL_TRACKING { background: rgba(229, 57, 53, 0.9); }
+}
+.uav-btn.locked-btn { opacity: 0.4; cursor: not-allowed; }
+
+/* =====================================================================
+   White (light) theme: Slew TI / UAV panels, their controls and the
+   map's Slew TI / UAV toggles. Video pictures stay black; full screen
+   video keeps the dark look.
+   ===================================================================== */
+body.theme-light {
+  /* alarm list scrollbar track (was near-black) */
+  app-sidebar ng-scrollbar { --scrollbar-track-color: #d3dbe3; }
+
+  /* alarm card "Return Home" icon is drawn in white: show it dark on the white card */
+  .alr-items img[src*="Return_Home"] { filter: invert(1) brightness(0.3) !important; }
+
+  /* map layer / zone tool strip (top-left): white with dark icons */
+  .layer-controls {
+    background-color: rgba(255, 255, 255, 0.95);
+    border: 1px solid #c6d0da;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+    span.layer-btn:hover, span.layer-btn :focus { background-color: #e3ebf3; }
+  }
+  /* layer / zone pop-ups: were dark grey with black text in the white theme */
+  .popupParent .popover-body {
+    background-color: #ffffff;
+    color: #1d2733 !important;
+    border: 1px solid #c6d0da;
+  }
+  .popupParent .popover-arrow.arrow::after { border-right-color: #ffffff; }
+  .video-sec:not(:fullscreen) .turn-btn {
+    color: #a35d00;
+    &:hover { color: #6b3d00; text-shadow: none; }
+  }
+
+  .slew-popup {
+    background: rgba(255, 255, 255, 0.95);
+    color: #1d2733;
+    border: 1px solid #c6d0da;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+    .checkbox-label { color: #1d2733; }
+  }
+
+  .video-sec:not(:fullscreen) {
+    background: #f7f9fb !important;
+    border: 1px solid #c6d0da !important;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+    color: #1d2733;
+
+    .panel-header { color: #1d2733; }
+    .panel-title { color: #1d2733 !important; }
+    .panel-header i, .panel-header .fa { color: #33475b; }
+    .panel-header i:hover { color: #0b74d1; }
+
+    .ptz-toggle {
+      background: #e9eef3 !important;
+      color: #1d2733;
+      border-top-color: #d3dbe3;
+      border-bottom-color: #d3dbe3;
+      &:hover { background: #dde5ed !important; }
+    }
+    .ptz-toggle-text { color: #1d2733; }
+
+    .ptz-controls, .uav-ctl {
+      color: #1d2733;
+      .ptz-label, .ptz-value, .uav-label, .uav-pad-labels, .remote-title { color: #4a5a6a !important; }
+      .uav-telemetry, .uav-target { color: #1b7f3a !important; }
+      .uav-target.none { color: #b06a00 !important; }
+      .ptz-step, .ptz-select, input[type="number"], input[type="text"] {
+        background: #ffffff !important;
+        color: #1d2733 !important;
+        border: 1px solid #b9c5d1 !important;
+      }
+      .ptz-step span, .ptz-step button { color: #1d2733; }
+      .ptz-step button {
+        background: #dfe7ef !important;
+        color: #0b5fa5 !important;
+        &:hover { background: #03a9f4 !important; color: #fff !important; }
+      }
+      .uav-btn:not(.go):not(.warn), .ptz-mini-btn, .ptz-submit-btn {
+        background: #e9eef3 !important;
+        color: #1d2733 !important;
+        border: 1px solid #b9c5d1 !important;
+        &:hover { border-color: #0b74d1 !important; }
+      }
+      .uav-btn.go, .uav-btn.warn { color: #fff !important; }
+      .uav-remotes, .remote-divider { border-color: #d3dbe3; }
+      .remote-divider { background: #d3dbe3; }
+      .remote .r-btn {
+        background: #e9eef3;
+        color: #1d2733;
+        border-color: #b9c5d1;
+      }
+    }
+  }
+}
+
+
+/* =====================================================================
+   Fit the screen at every size (laptop, tablet landscape / portrait,
+   big dashboard screens). The page is: 60px top bar, map area,
+   34px fixed footer. The earlier vh percentages left gaps or, below
+   769px wide, gave the map no height at all.
+   ===================================================================== */
+body.sub-nav-empty #map { height: calc(100vh - 94px) !important; }
+body:not(.sub-nav-empty) #map { height: calc(100vh - 144px) !important; }   /* + 50px switch bar */
+@media screen and (max-width: 768px) {
+  #map { width: calc(100vw - 244px); }
+}
+/* alarm list scrolls inside the space above the footer (was a fixed 430 / 700px) */
+app-sidebar ng-scrollbar {
+  height: calc(100vh - 142px) !important;
+  max-height: calc(100vh - 142px) !important;
+}

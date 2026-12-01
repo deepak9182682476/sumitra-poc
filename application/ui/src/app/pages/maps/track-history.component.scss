@@ -16,16 +16,18 @@
   font-size: 12px;
 }
 .th-head { cursor: move; }
+/* Maximized wins over the sizes a resize leaves on the panel (inline styles), hence !important */
 .th-panel.max {
   transform: none !important;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
   z-index: 2000;
-  width: auto;
-  max-width: none;
-  max-height: none;
+  width: auto !important;
+  height: auto !important;
+  max-width: none !important;
+  max-height: none !important;
   border-radius: 0;
   .th-bars { height: 110px; }
 }
@@ -302,3 +304,22 @@ $handle-corner: 12px;
 /* Alarm Log open: it fills the window instead of the tracks */
 .th-log { flex: 1; min-height: 0; }
 .th-log-scroll { max-height: none; flex: 1 1 auto; min-height: 60px; }
+
+/* Tablet / touch screens: finger-sized header buttons and resize edges (laptop look unchanged) */
+@media (pointer: coarse) {
+  .th-head .th-head-icons i.th-hbtn {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 36px; min-height: 36px; margin-left: 6px; font-size: 16px;
+  }
+  .th-head { padding: 2px 6px 2px 12px; }
+  .resize-n  { height: 10px; top: -8px; }   /* stays above the header buttons */
+  .resize-s  { height: 16px; bottom: -6px; }
+  .resize-w  { width: 16px; left: -6px; }
+  .resize-e  { width: 16px; right: -6px; }
+  .resize-nw, .resize-ne, .resize-sw, .resize-se { width: 28px; height: 28px; }
+  .resize-nw { top: -8px; left: -8px; }
+  .resize-ne { top: -8px; right: -8px; }
+  .resize-sw { bottom: -8px; left: -8px; }
+  .resize-se { bottom: -8px; right: -8px; }
+}
+

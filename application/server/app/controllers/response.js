@@ -8,8 +8,26 @@ const fs = require("fs");
 const CustomGeoJson = require("geojson");
 const turf = require("@turf/turf");
 const path = require("path");
-const tcp_connect = require("./../../tcp.client");
-const tcp_socket_command = require("./../../tcp.send-command");
+// const tcp_connect = require("./../../tcp.client");            // earlier
+// const tcp_socket_command = require("./../../tcp.send-command");  // earlier
+// Review S4: the old TCP links to the other PC (UAV commands on 3250, UAV status on 3251) are not served there any
+// more. Off unless LEGACY_PEER_CALLS=on in .env. The Zmotion link (localhost:9095) is not affected.
+const tcp_connect_raw = require("./../../tcp.client");
+const tcp_socket_command_raw = require("./../../tcp.send-command");
+function legacySkipped(what) {
+  if (env.legacy_peer_calls) return false;
+  console.log("[legacy peer call skipped] " + what + " (LEGACY_PEER_CALLS=off)");
+  return true;
+}
+const tcp_connect = {
+  tcpClient: (params) => { if (!legacySkipped("TCP status link " + params.host + ":" + params.port)) tcp_connect_raw.tcpClient(params); },
+  getUAVStatus: () => (env.legacy_peer_calls ? tcp_connect_raw.getUAVStatus() : undefined),
+};
+const tcp_socket_command = {
+  tcpServerConnect: (params) => { if (!legacySkipped("TCP UAV command " + params.host + ":" + params.port)) tcp_socket_command_raw.tcpServerConnect(params); },
+  command: (c) => tcp_socket_command_raw.command(c),
+  tcpZmotionServerConnect: (params) => tcp_socket_command_raw.tcpZmotionServerConnect(params),
+};
 const log = require("./../utils/log");
 const ugvCurrentInfo = {};
 var uavTrack_Data = {};
@@ -1094,6 +1112,7 @@ function endTcpReceiving(ip, zoneId, event_type) {
 // KKL
 
 function sendUavRTL(ip) {
+  if (legacySkipped("port 5000 /rtl")) return;   // review S4
   console.log("---rtl--");
 
   request.get(`http://${env.peer_host}:5000/rtl?ip=${ip}`, (err, res, body) => {
@@ -1113,6 +1132,7 @@ function sendUavRTL(ip) {
 
 // KKL
 function sendUavTakeoff(ip) {
+  if (legacySkipped("port 5000 /takeoff")) return;   // review S4
   console.log("---takeoff--");
   request.get(`http://${env.peer_host}:5000/takeoff?ip=${ip}`, (err, res, body) => {
     if (err) {
@@ -1131,6 +1151,7 @@ function sendUavTakeoff(ip) {
 
 // KKL
 function sendUavCommand(ip, lat, lng) {
+  if (legacySkipped("port 5000 /command")) return;   // review S4
   console.log("---fly--");
 
   request.get(`http://${env.peer_host}:5000/command?ip=${ip}&lat=${lat}&lng=${lng}`, (err, res, body) => {

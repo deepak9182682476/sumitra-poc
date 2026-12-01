@@ -285,6 +285,8 @@ async function processAlarmInfo(data, type, url, ip) {
 
 
 function sendRequest(ip, alarm_id, event) {
+  // Review S4: video recording on the other PC (port 5000 /start|stop/record) is not served there any more
+  if (!env.legacy_peer_calls) return;
   request({
     method: 'get',
     url: 'http://' + env.peer_host + ':5000/' + event + '/record?ip=' + ip + '&name=' + alarm_id,

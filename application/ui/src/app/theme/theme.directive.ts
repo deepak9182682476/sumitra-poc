@@ -27,6 +27,10 @@ export class ThemeDirective implements OnInit {
   }
 
   updateTheme(theme: Theme) {
+    // body class so styles with fixed colours (video panels, map overlays) can follow the theme too
+    const body = this.document.querySelector('body');
+    body.classList.toggle('theme-light', theme.name === 'light');
+    body.classList.toggle('theme-dark', theme.name !== 'light');
     for (const key in theme.properties) {
       // this._elementRef.nativeElement.style.setProperty(key, theme.properties[key]);
       this.document.querySelector('body').style.setProperty(key, theme.properties[key]);

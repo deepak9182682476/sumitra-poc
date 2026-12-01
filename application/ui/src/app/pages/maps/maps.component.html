@@ -151,6 +151,9 @@
                           <div class="ptz-toggle" (click)="toggleSlewSection()">
                             <span class="ptz-toggle-text">PTZ CONTROLS</span>
                             <span class="uav-link" [ngClass]="camLink" [title]="camHealthTitle" *ngIf="camLink !== 'unknown'">{{ camLink === 'up' ? 'CAM LINK UP' : 'CAM LINK DOWN' }}</span>
+                            <!-- S3: camera state from GET :8000/health (radar tracking track, visual lock) -->
+                            <span class="uav-link cam-state" style="margin-left:0;color:#ffb300" *ngIf="camLink === 'up' && camTrackingTrackId !== null" title="Camera is following this radar track">TRACKING {{ camTrackingTrackId }}</span>
+                            <span class="uav-link cam-state" style="margin-left:0;color:#ffb300" *ngIf="camLink === 'up' && camVisualLock" [title]="'Camera tracker: ' + camVisualLock + ' (Cancel lock before moving the camera by hand)'">LOCK</span>
                             <i class="fa" [ngClass]="isPtzExpanded ? 'fa-angle-up' : 'fa-angle-down'"></i>
                           </div>
 
@@ -197,6 +200,8 @@
                                 <button type="button" (click)="ptzStep('zoom', 1)" title="Zoom distance +100 m">+</button>
                               </div>
                             </div>
+                            <!-- Gimbal mode selector removed (integrator review M2, guide v3.1 §4.6): /move only accepts Position,
+                                 in Stabilise / Velocity / Halt the camera does not obey the pan / tilt. Earlier:
                             <div class="ptz-row">
                               <span class="ptz-label wide">Mode</span>
                               <select class="ptz-select" [(ngModel)]="ptzControls.gimbal_mode" title="Gimbal mode">
@@ -206,6 +211,7 @@
                                 <option [ngValue]="4">Halt</option>
                               </select>
                             </div>
+                            -->
                             <div class="ptz-row">
                               <span class="ptz-label wide">Auto acq.</span>
                               <button type="button" class="ptz-mini-btn" (click)="autoAcquire(true)" title="Camera's own tracker: start automatic target acquisition">Start</button>
@@ -247,7 +253,7 @@
                             <div class="uav-mission-tag" *ngIf="uavMission && !uavPickMode" (click)="$event.stopPropagation()"
                                  [title]="'UAV sent to track ' + uavMission.track_id">
                               <i class="fa fa-crosshairs" aria-hidden="true"></i>
-                              <span *ngIf="uavMission.alarm_no != null">Alarm {{ uavMission.alarm_no }} &middot; </span>Track {{ uavMission.track_id }}<span *ngIf="uavMission.zone_id"> &middot; zone-{{ uavMission.zone_id }}</span>
+                              <span *ngIf="uavMission.alarm_no != null">Alarm {{ uavMission.alarm_no }} &middot; </span>Track {{ uavMission.track_id }}<span *ngIf="uavMission.zone_id"> &middot; zone-{{ uavMission.zone_id }}</span><span *ngIf="uavMission.mode === 'visual'"> &middot; visual tracking</span>
                             </div>
                             <div class="uav-track-badge" *ngIf="uavTrackLock" (click)="$event.stopPropagation()">
                               TRACKING<span *ngIf="lastUavTarget"> {{ lastUavTarget.x }}, {{ lastUavTarget.y }}</span><span *ngIf="uavIcdMode && uavTrackAck !== 'ON'" class="wait"> &middot; waiting for ACK</span>
@@ -268,6 +274,8 @@
                           <div class="ptz-toggle" (click)="toggleUavSection()">
                             <span class="ptz-toggle-text">UAV CONTROLS <span *ngIf="droneDemo" class="uav-demo-tag">DEMO</span></span>
                             <span class="uav-link" [ngClass]="uavLink">{{ uavLink === 'up' ? 'LINK UP' : (uavLink === 'down' ? 'LINK DOWN' : '') }}{{ uavLink && telemetrySource === 'kafka' && !droneDemo ? ' · KAFKA' : '' }}</span>
+                            <!-- drone's auto mode from GET /health (integrator spec 4): IDLE | RADAR PURSUIT | VISUAL TRACKING -->
+                            <span class="uav-auto-mode" *ngIf="!uavIcdMode && !droneDemo && uavAutoMode" [ngClass]="'m-' + uavAutoMode">{{ uavAutoModeText }}</span>
                             <i class="fa" [ngClass]="isUavCtlExpanded ? 'fa-angle-up' : 'fa-angle-down'"></i>
                           </div>
 
@@ -297,8 +305,8 @@
                             <div class="uav-fs-label">Mission</div>
                             <!-- Chase / stop / return. Pursue chases the alarm selected with the camera icon on its alarm card. -->
                             <div class="uav-row">
-                              <button class="uav-btn go wide" (click)="uavPursue()" title="Chase the alarm selected with the camera icon on its alarm card"><i class="fa fa-crosshairs"></i> Pursue</button>
-                              <button class="uav-btn wide" (click)="uavStopTracking()" title="Stop chasing - hover where it is"><i class="fa fa-pause"></i> Stop</button>
+                              <button class="uav-btn go wide" [class.locked-btn]="uavTrackLock" (click)="uavPursue()" title="Chase the alarm selected with the camera icon on its alarm card"><i class="fa fa-crosshairs"></i> Pursue</button>
+                              <button class="uav-btn wide" [class.locked-btn]="uavTrackLock" (click)="uavStopTracking()" [title]="uavTrackLock ? 'Visual tracking is on: use Stop visual tracking' : 'Stop chasing - hover where it is'"><i class="fa fa-pause"></i> Stop</button>
                               <button class="uav-btn warn wide" (click)="uavRtl()" title="Return To Launch - fly back home"><i class="fa fa-home"></i> RTL</button>
                             </div>
                             <div class="uav-target" [class.none]="pursueTarget === null">
@@ -312,14 +320,14 @@
                               <input type="number" step="0.0001" [(ngModel)]="uavCtl.lat" placeholder="Lat" title="Latitude" />
                               <input type="number" step="0.0001" [(ngModel)]="uavCtl.lon" placeholder="Lon" title="Longitude" />
                               <input type="number" [(ngModel)]="uavCtl.alt" placeholder="Alt m" title="Altitude (m, optional)" class="short" />
-                              <button class="uav-btn go" (click)="uavFlyTo()" title="Fly to this latitude / longitude and hover there">Fly To</button>
+                              <button class="uav-btn go" [class.locked-btn]="uavTrackLock" (click)="uavFlyTo()" title="Fly to this latitude / longitude and hover there">Fly To</button>
                             </div>
 
                             <div class="uav-row uav-alt-row">
                               <span class="uav-label">Altitude</span>
                               <input type="range" min="0" max="1000" step="10" [(ngModel)]="uavCtl.setAlt" />
                               <input type="number" min="0" max="5000" [(ngModel)]="uavCtl.setAlt" class="short" />
-                              <button class="uav-btn" (click)="uavSetAltitude()" title="Change the flying height (0-5000 m)">Set</button>
+                              <button class="uav-btn" [class.locked-btn]="uavTrackLock" (click)="uavSetAltitude()" title="Change the flying height (0-5000 m)">Set</button>
                             </div>
 
                             <!-- Remote-style pads: drone camera on the left, drone flight on the right -->

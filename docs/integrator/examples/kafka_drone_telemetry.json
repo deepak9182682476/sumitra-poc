@@ -1,0 +1,20 @@
+{
+  "drone_key": "default",
+  "latitude": 21.90512,
+  "longitude": 88.9124,
+  "altitude_m": 248.5,
+  "battery_voltage": 24.6,
+  "heading_deg": 178.4,
+  "source_timestamp": 1796013947.7,
+  "source_timestamp_key": "timestamp",
+  "received_at": 1796013947.72,
+  "age_s": 0.05,
+  "stale": false,
+  "auto_mode": "IDLE",
+  "active_track_id": null,
+  "visual_tracking_active": false,
+  "visual_lock": null,
+  "detection_enabled": false,
+  "drone_detection_status": null,
+  "drone_track_status": null
+}

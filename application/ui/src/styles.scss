@@ -92,3 +92,52 @@ $font-color: var(--color);
     }
   }
 }
+/* ---- Tablet fixes (2026-11-30) ---- */
+/* The header's outer .row has Bootstrap's -15px side margins with no container around it, so the page was 15px
+   wider than the screen. A laptop hides that; a tablet zoomed the whole page out to fit it, which cut off the
+   right edge of maximized panels. Clipping it here changes nothing visible on the laptop (checked pixel by pixel). */
+app-root > .wrapper {
+  overflow-x: hidden;
+}
+
+/* Touch screens only (tablet): finger-sized buttons. Laptop (mouse) look is unchanged. */
+@media (pointer: coarse) {
+  .sim-panel .sim-head > i.fa,
+  app-vms .vms-head-icons i.fa,
+  app-vms .vms-tile-icons i.fa {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    min-height: 32px;
+    font-size: 15px;
+  }
+  #map .video-panels-stack .panel-header .video-icons i.fa {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    min-height: 28px;
+  }
+  /* PTZ -/+ steppers: wider and taller box (the slider gives up the space) so -, value and + all fit */
+  #map .video-panels-stack .ptz-controls .ptz-row {
+    height: auto;
+    min-height: 34px;
+  }
+  #map .video-panels-stack .ptz-controls .ptz-step {
+    flex: 0 0 108px;
+    height: 30px;
+  }
+  #map .video-panels-stack .ptz-controls .ptz-step button {
+    width: 28px;
+    height: 100%;
+    font-size: 15px;
+  }
+  #map .video-panels-stack .ptz-controls input[type="range"] {
+    min-width: 0;
+  }
+  #map .video-panels-stack .feed-toggle button {
+    min-height: 28px;
+    padding: 0 10px;
+  }
+}
