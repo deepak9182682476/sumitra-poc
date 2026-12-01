@@ -7,7 +7,7 @@ export const server_info = {
     // Integrator PC (backend developer): camera API :8000, drone API :7999, Kafka :9092.
     // CHANGE ONLY THIS ONE LINE when the integrator address changes (guide v3.1 §2, review M1).
     // The backend reads the same address from INTEGRATOR_HOST in its .env (Kafka).
-    INTEGRATOR_HOST: '192.168.3.158',   // integrator's current DHCP address; the fixed site address will follow
+    INTEGRATOR_HOST: '172.16.8.213',   // integrator's current DHCP address; the fixed site address will follow
     // PEER_IP: '192.168.3.197', // other PC: UAV commands   (earlier value)
     PEER_IP: '',      // filled in below from INTEGRATOR_HOST
     // Camera control server (Slew TI buttons, PTZ, tracker). Was hard-coded in data.service.ts.
