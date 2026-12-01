@@ -182,7 +182,11 @@ exports.acknowledgeClearAlarm = async (req, res, next) => {
           return {
             alarm_id: item.alarm_id,
             event_type: 2,
-            timeofevent: new Date().toISOString(),
+            // timeofevent: new Date().toISOString(),   (earlier)
+            // Earlier: the UTC time from Node. New alarms are saved with the database's now() (local time, 5 h 30 m
+            // ahead), so the "cleared" row looked OLDER than the alarm and the alarm came back after a reload.
+            // Now the same now() as a single Acknowledge / Clear (filled in below).
+            timeofevent: "now()",
             location:
               "SRID=4326;POINT(" +
               item.location.coordinates[0] +
@@ -193,6 +197,7 @@ exports.acknowledgeClearAlarm = async (req, res, next) => {
         })
         .map((item) =>
           Object.keys(item).map((key) => {
+            if (key === "timeofevent") return "now()";   // database time, not quoted
             return item[key] == null || item[key] == ""
               ? "null"
               : `${str(item[key])}`;
