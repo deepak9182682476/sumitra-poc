@@ -46,6 +46,7 @@ export class CameraJoystickComponent implements OnDestroy {
   // Camera angle from /health "position" (guide §4.10): {pan_deg, tilt_deg, source, tilt_at_limit, ...}.
   // null = this integrator build does not send it: the angle line is not shown.
   position: any = null;
+  healthSeen = false;       // false = no /health answer yet (camera server not connected): angle line shows "--"
 
   private timer: any = null;
   private inFlight = false;
@@ -78,6 +79,7 @@ export class CameraJoystickComponent implements OnDestroy {
       this.setEnabled(true, '');
     }
     if (j && j.zoom) this.zoomInfo = j.zoom;
+    this.healthSeen = true;
     this.position = h.position && typeof h.position === 'object' ? h.position : null;
     // (the panel reads "control" from its own /health poll; emitting here, inside change detection, is not allowed)
   }
@@ -103,6 +105,13 @@ export class CameraJoystickComponent implements OnDestroy {
 
   // ---------------- camera angle (read-only, from /health) ----------------
   // The stick sends a speed (-1..1), not an angle, so the operator reads the real angle here.
+
+  // Shown while the camera is not connected yet ("--"), and when the integrator sends "position".
+  // Hidden only for an integrator build that answers /health without "position" (older version).
+  get showAngle(): boolean { return !this.healthSeen || !!this.position; }
+  get angleTitle(): string {
+    return this.healthSeen ? 'Camera angle now. The stick sends a speed, not an angle.' : 'Camera angle: camera server not connected yet';
+  }
 
   private angleKnown(v: any): boolean {
     return !!this.position && this.position.source !== 'unknown' && v !== null && v !== undefined && isFinite(Number(v));
