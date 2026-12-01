@@ -126,6 +126,9 @@ export class CameraJoystickComponent implements OnDestroy {
     const n = Math.round(Number(v) * 10) / 10;
     return (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toFixed(1) + '°';   // + is up
   }
+  /** stick / rocker value -1..1 as a percentage for the STICK line, e.g. 53% or -100% */
+  pct(v: number): string { return Math.round((v || 0) * 100) + '%'; }
+
   get angleSent(): boolean { return !!this.position && this.position.source === 'commanded'; }
   get tiltAtLimit(): string {
     if (!this.angleKnown(this.position && this.position.tilt_deg)) return null;   // no angle shown: no limit either

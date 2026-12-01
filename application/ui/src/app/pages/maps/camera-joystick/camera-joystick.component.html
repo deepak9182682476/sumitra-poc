@@ -23,10 +23,15 @@
     </div>
 
     <div class="joy-side">
-      <div class="joy-read">
+      <!-- How far the stick / rocker is pushed (speed -1..1 shown as %), not the camera angle (that is the CAMERA line).
+           Earlier labels PAN / TILT / ZOOM with -1..1 were mixed up with the angle:
         <span class="k">PAN</span><span class="v">{{ pan | number:'1.2-2' }}</span>
         <span class="k">TILT</span><span class="v">{{ tilt | number:'1.2-2' }}</span>
-        <span class="k">ZOOM</span><span class="v">{{ zoom | number:'1.2-2' }}</span>
+        <span class="k">ZOOM</span><span class="v">{{ zoom | number:'1.2-2' }}</span> -->
+      <div class="joy-read" title="How far the stick is pushed (speed), not the camera angle">
+        <span class="k" title="Stick left / right: turning speed">STICK &#x2194;</span><span class="v">{{ pct(pan) }}</span>
+        <span class="k" title="Stick up / down: up / down speed">&#x2195;</span><span class="v">{{ pct(tilt) }}</span>
+        <span class="k" title="Zoom rocker: zoom speed">ZOOM</span><span class="v">{{ pct(zoom) }}</span>
       </div>
       <button type="button" class="joy-stop" (click)="releaseAll(true)" title="Stop now (Esc)">STOP</button>
     </div>
@@ -34,6 +39,7 @@
 
   <!-- Camera angle from /health (the stick numbers above are speeds -1..1, not angles) -->
   <div class="joy-angle" *ngIf="showAngle" [title]="angleTitle">
+    <span class="tag">CAMERA</span>
     <span class="k">PAN</span><span class="v">{{ panDegText }}</span>
     <span class="k">TILT</span><span class="v" [class.limit]="tiltAtLimit"
           [attr.title]="tiltAtLimit ? 'tilt limit' : null">{{ tiltDegText }}</span>

@@ -146,6 +146,7 @@ $warn: #ffb300;
   .v { color: $text; min-width: 46px; font-variant-numeric: tabular-nums; font-weight: 600; }
   .v.limit { color: $warn; }
   .sent { color: $label; opacity: 0.7; font-size: 0.9em; }
+  .tag { color: $label; font-size: 0.8em; letter-spacing: 0.6px; margin-right: 2px; }
 }
 
 // Full screen: larger, like the other controls in the side column
