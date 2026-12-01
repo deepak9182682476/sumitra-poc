@@ -2347,3 +2347,8 @@ app-sidebar ng-scrollbar {
   i { margin: 0; font-size: 16px; }
 }
 .uav-ctl .uav-target { overflow-wrap: anywhere; }
+
+/* Full screen: the large labelled buttons in the side column do the same actions as the small header icons,
+   so the header keeps only "exit full screen" and "close" (normal panel unchanged). */
+.video-sec:fullscreen > .panel-header .hdr-action,
+.video-sec:fullscreen > .panel-header .uav-hdr-btn { display: none !important; }
