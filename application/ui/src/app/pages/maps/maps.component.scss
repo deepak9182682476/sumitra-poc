@@ -2329,15 +2329,26 @@ app-sidebar ng-scrollbar {
   padding-left: 4px;
   padding-right: 4px;
 }
+// Big button labels wrap onto a 2nd line instead of being cut ("Track poi..." with 4 buttons in a row).
 .fs-big-btn span {
   max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: normal;
+  line-height: 1.1;
+  text-align: center;
+}
+.video-sec:fullscreen > .uav-ctl .fs-big-btn {
+  height: auto;
+  min-height: 46px;
+  padding: 4px 3px;
 }
 // Full screen: icon above the label (like the other big buttons), so the full label fits the ~96px column.
 .video-sec:fullscreen > .uav-ctl .uav-row .uav-btn.wide {
-  height: 52px;
+  height: auto;
+  min-height: 52px;
+  white-space: normal;
+  line-height: 1.1;
+  text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
