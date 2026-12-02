@@ -189,8 +189,10 @@ export class TrackHistoryComponent implements OnInit, OnDestroy {
     const filterName = this.logFilterNames[this.logFilter] || "All";
     const fileBase = "alarm_log_" + filterName.toLowerCase().replace(/ /g, "_") + "_" + this.stamp();
     const t = (ms: number) => (ms ? new Date(ms).toLocaleString() : "");
-    const head = ["Alarm", "Track ID", "Zone", "Raised", "Acknowledged", "Response (s)", "Cleared", "UAV sent", "Return Home", "Status"];
-    const data = rowsIn.map((r) => [
+    // Sr. No. = 1, 2, 3 ... in the same order as the list on screen
+    const head = ["Sr. No.", "Alarm", "Track ID", "Zone", "Raised", "Acknowledged", "Response (s)", "Cleared", "UAV sent", "Return Home", "Status"];
+    const data = rowsIn.map((r, i) => [
+      i + 1,
       r.alarmNo != null ? "Alarm - " + r.alarmNo : "", r.trackId != null ? r.trackId : "", r.zone ? "zone-" + r.zone : "",
       t(r.raised), t(r.ack), r.responseSec != null ? r.responseSec : "", t(r.cleared), t(r.uav), t(r.home), r.status || "",
     ]);
