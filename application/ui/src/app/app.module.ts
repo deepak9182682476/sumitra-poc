@@ -33,7 +33,9 @@ import { MapsModule } from './pages/maps/maps.module';
     BrowserModule,
     HttpClientModule,
     BrowserAnimationsModule,
-    ToastrModule.forRoot({ positionClass: 'toast-bottom-right', preventDuplicates: true }), // ToastrModule added
+    // ToastrModule.forRoot({ positionClass: 'toast-bottom-right', preventDuplicates: true }), // ToastrModule added
+    // Messages at the bottom centre of the map: bottom-right covered the UAV panel's Move back / Turn buttons for 5 s.
+    ToastrModule.forRoot({ positionClass: 'toast-bottom-center', preventDuplicates: true }),
     SharedModule,
     MapsModule,
     RouterModule.forRoot([]),

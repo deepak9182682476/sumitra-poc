@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 26 26">
+  <!-- UAV home / launch pad (the drone's return-to-launch point from the uav table). Same green as UAV-26px.svg,
+       but hollow with an "H", so it is not mistaken for the live drone. -->
+  <circle cx="13" cy="13" r="11.5" fill="#1d2030" stroke="#21ff7a" stroke-width="2.5"/>
+  <path d="M9 7.5v11M17 7.5v11M9 13h8" fill="none" stroke="#21ff7a" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

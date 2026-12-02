@@ -2,7 +2,9 @@ import { Component, EventEmitter, HostListener, OnDestroy, OnInit, Output } from
 import { HttpClient } from "@angular/common/http";
 import { config } from "../../../config/config";
 import { isValidTrackId } from "../../shared/track-id";
-import * as XLSX from "xlsx";
+// import * as XLSX from "xlsx";   (earlier: plain SheetJS cannot write cell colours / bold)
+// xlsx-js-style = the same SheetJS API, plus cell styles (green bold header row in Excel exports)
+import * as XLSX from "xlsx-js-style";
 import { AlarmActionService, ActionCategory, AlarmActionSummary } from "../../services/alarm-action.service";
 
 // Track History dashboard: every radar track sighting saved by the backend (table track_points).
@@ -177,6 +179,98 @@ export class TrackHistoryComponent implements OnInit, OnDestroy {
     this.downloadBlob("alarm_log_" + this.stamp() + ".csv", new Blob([head.join(",") + "\n" + rows.join("\n")], { type: "text/csv;charset=utf-8" }));
   }
 
+  // Name of the selected Alarm Log chip, for file names, sheet names and the PDF title
+  readonly logFilterNames = { all: "All", ack: "Acknowledged", cleared: "Cleared", pending: "Not acknowledged" };
+
+  // Export menu while the Alarm Log is open: only the rows of the selected chip
+  // (All = every alarm, Acknowledged = acknowledged only, Cleared = cleared only, Not acknowledged = pending only).
+  exportLog(format: "csv" | "excel" | "pdf"): void {
+    const rowsIn = this.logVisible;
+    const filterName = this.logFilterNames[this.logFilter] || "All";
+    const fileBase = "alarm_log_" + filterName.toLowerCase().replace(/ /g, "_") + "_" + this.stamp();
+    const t = (ms: number) => (ms ? new Date(ms).toLocaleString() : "");
+    // Sr. No. = 1, 2, 3 ... in the same order as the list on screen
+    const head = ["Sr. No.", "Alarm", "Track ID", "Zone", "Raised", "Acknowledged", "Response (s)", "Cleared", "UAV sent", "Return Home", "Status"];
+    const data = rowsIn.map((r, i) => [
+      i + 1,
+      r.alarmNo != null ? "Alarm - " + r.alarmNo : "", r.trackId != null ? r.trackId : "", r.zone ? "zone-" + r.zone : "",
+      t(r.raised), t(r.ack), r.responseSec != null ? r.responseSec : "", t(r.cleared), t(r.uav), t(r.home), r.status || "",
+    ]);
+
+    if (format === "csv") {
+      const rows = data.map((row) => row.map((v) => this.csvCell(v)).join(","));
+      this.downloadBlob(fileBase + ".csv", new Blob([head.join(",") + "\n" + rows.join("\n")], { type: "text/csv;charset=utf-8" }));
+
+    } else if (format === "excel") {
+      const ws = XLSX.utils.aoa_to_sheet([head, ...data]);
+      ws["!cols"] = head.map((h, i) => ({ wch: Math.max(h.length, ...data.slice(0, 50).map((r) => String(r[i] || "").length)) + 2 }));
+      this.styleHeader(ws, head.length);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, ("Alarm Log - " + filterName).slice(0, 31));
+      const buf = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+      this.downloadBlob(fileBase + ".xlsx", new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+
+    } else if (format === "pdf") {
+      const esc = (v: any) => String(v === null || v === undefined ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+      const rows = data.map((row) => "<tr>" + row.map((v) => "<td>" + esc(v) + "</td>").join("") + "</tr>").join("");
+      const html = `<!DOCTYPE html><html><head><title>Alarm Log - ${filterName} - SUMITRA</title>
+<style>
+body{font-family:Arial,sans-serif;margin:20px;color:#222}
+h2{margin:0 0 4px;font-size:18px}
+.sub{color:#666;font-size:12px;margin-bottom:12px}
+table{width:100%;border-collapse:collapse;font-size:11px}
+th{background:#c6efce;color:#000;font-weight:bold;padding:6px 8px;text-align:left;border:1px solid #9bc59f}
+/* td{padding:5px 8px;border-bottom:1px solid #ddd}   (earlier: row lines only) */
+td{padding:5px 8px;border:1px solid #bbb}
+tr:nth-child(even) td{background:#f7f7f7}
+.footer{margin-top:14px;font-size:10px;color:#888}
+</style></head><body>
+<h2>SUMITRA - Alarm Log (${filterName})</h2>
+<div class="sub">Generated: ${new Date().toLocaleString()} &nbsp;|&nbsp; Range: ${esc(this.pieRangeText)} &nbsp;|&nbsp; Alarms: ${rowsIn.length}</div>
+<table><thead><tr>${head.map((h) => "<th>" + h + "</th>").join("")}</tr></thead><tbody>${rows}</tbody></table>
+<div class="footer">SUMITRA Border Security System</div>
+</body></html>`;
+      const w = window.open("", "_blank", "width=1000,height=700");
+      if (w) {
+        w.document.write(html);
+        w.document.close();
+        setTimeout(() => { w.print(); }, 400);
+      }
+    }
+  }
+
+  // Excel: thin grey border around every cell of the table (empty cells too, so the grid has no gaps)
+  private borderAllCells(ws: any): void {
+    if (!ws["!ref"]) return;
+    const range = XLSX.utils.decode_range(ws["!ref"]);
+    const side = { style: "thin", color: { rgb: "A6A6A6" } };
+    for (let r = range.s.r; r <= range.e.r; r++) {
+      for (let c = range.s.c; c <= range.e.c; c++) {
+        const ref = XLSX.utils.encode_cell({ r, c });
+        if (!ws[ref]) ws[ref] = { t: "s", v: "" };
+        ws[ref].s = Object.assign({}, ws[ref].s || {}, { border: { top: side, bottom: side, left: side, right: side } });
+      }
+    }
+  }
+
+  // Excel header row: light green fill, bold black text, thin border (every Excel export on this screen)
+  private styleHeader(ws: any, cols: number): void {
+    this.borderAllCells(ws);
+    for (let c = 0; c < cols; c++) {
+      const cell = ws[XLSX.utils.encode_cell({ r: 0, c })];
+      if (!cell) continue;
+      cell.s = {
+        fill: { patternType: "solid", fgColor: { rgb: "C6EFCE" } },
+        font: { bold: true, color: { rgb: "000000" } },
+        alignment: { vertical: "center" },
+        border: {
+          top: { style: "thin", color: { rgb: "7FB383" } }, bottom: { style: "thin", color: { rgb: "7FB383" } },
+          left: { style: "thin", color: { rgb: "7FB383" } }, right: { style: "thin", color: { rgb: "7FB383" } },
+        },
+      };
+    }
+  }
+
   // ---------- Alarm action pie chart (recorded in this browser only) ----------
   pieOpen = false;
   pieCounts: { [category: string]: number } = {};
@@ -231,6 +325,7 @@ export class TrackHistoryComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.stopPieTimer();
+    this.stopTouchResize();
   }
 
   private stopPieTimer(): void {
@@ -269,8 +364,17 @@ export class TrackHistoryComponent implements OnInit, OnDestroy {
   }
 
   hoverSlice(key: string | null): void {
-    this.pieHover = key && this.pieCounts[key] ? key : null;
+    // this.pieHover = key && this.pieCounts[key] ? key : null;   // earlier
+    // Same slice again -> change nothing. On iPad a tap fires mouseenter; without this guard (and trackBy below)
+    // every update re-created the slice under the finger, which fired mouseenter again: an endless loop (page froze).
+    const next = key && this.pieCounts[key] ? key : null;
+    if (next === this.pieHover) return;
+    this.pieHover = next;
   }
+
+  // trackBy: keep the same DOM elements between updates (the lists below are rebuilt by getters on every update)
+  trackSlice(_i: number, s: { key: string }): string { return s.key; }
+  trackAlarm(i: number, a: any): any { return a && a.alarmId != null ? a.alarmId : i; }
 
   isDim(key: string): boolean {
     const focus = this.pieHover || this.pieSelected;
@@ -456,6 +560,8 @@ export class TrackHistoryComponent implements OnInit, OnDestroy {
   // ---------- export ----------
   doExport(format: "csv" | "excel" | "pdf") {
     this.exportMenuOpen = false;
+    // Alarm Log open: export exactly the rows of the selected chip (All / Acknowledged / Cleared / Not acknowledged)
+    if (this.logOpen) { this.exportLog(format); return; }
     if (format === "csv") this.exportCsv();
     else if (format === "excel") this.exportExcel();
     else if (format === "pdf") this.exportPdf();
@@ -468,12 +574,13 @@ export class TrackHistoryComponent implements OnInit, OnDestroy {
   }
 
   exportExcel() {
-    const head = ["Track ID", "First Seen", "Last Seen", "Duration (s)", "Positions", "Distance (m)", "Start Lat", "Start Lon", "End Lat", "End Lon", "Max Speed", "Avg Speed", "Min Range km", "Max Range km"];
+    const head = ["Track ID", "First Seen", "Last Seen", "Duration (s)", "Positions", "Distance (m)", "Start Lat", "Start Lon", "End Lat", "End Lon", "Max Speed (m/s)", "Avg Speed (m/s)", "Min Range km", "Max Range km"];
     const keys = ["track_id", "first_seen", "last_seen", "duration_s", "points", "distance_m", "start_lat", "start_lon", "end_lat", "end_lon", "max_speed", "avg_speed", "min_range_km", "max_range_km"];
     const data = this.tracks.map((t) => keys.map((k) => t[k] !== null && t[k] !== undefined ? t[k] : ""));
     const ws = XLSX.utils.aoa_to_sheet([head, ...data]);
     // Auto column widths
     ws["!cols"] = head.map((h, i) => ({ wch: Math.max(h.length, ...data.map((r) => String(r[i] || "").length).slice(0, 20)) + 2 }));
+    this.styleHeader(ws, head.length);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Track History");
     const buf = XLSX.write(wb, { bookType: "xlsx", type: "array" });
@@ -482,7 +589,7 @@ export class TrackHistoryComponent implements OnInit, OnDestroy {
 
   exportPdf() {
     // Generate a clean HTML table and open print dialog (Save as PDF)
-    const head = ["Track ID", "First Seen", "Last Seen", "Duration", "Positions", "Distance", "Max Speed"];
+    const head = ["Track ID", "First Seen", "Last Seen", "Duration", "Positions", "Distance", "Max Speed (m/s)"];
     const rows = this.tracks.map((t) =>
       "<tr>" +
       "<td>" + (t.track_id || "") + "</td>" +
@@ -503,8 +610,10 @@ h2{margin:0 0 4px;font-size:18px}
 .stats{margin-bottom:10px;font-size:13px}
 .stats b{margin-right:16px}
 table{width:100%;border-collapse:collapse;font-size:12px}
-th{background:#2464ac;color:#fff;padding:6px 8px;text-align:left}
-td{padding:5px 8px;border-bottom:1px solid #ddd}
+/* th{background:#2464ac;color:#fff;padding:6px 8px;text-align:left}
+td{padding:5px 8px;border-bottom:1px solid #ddd}   (earlier: row lines only) */
+th{background:#2464ac;color:#fff;padding:6px 8px;text-align:left;border:1px solid #1b4c84}
+td{padding:5px 8px;border:1px solid #bbb}
 tr:nth-child(even) td{background:#f7f7f7}
 .footer{margin-top:14px;font-size:10px;color:#888}
 </style></head><body>
@@ -533,7 +642,7 @@ tr:nth-child(even) td{background:#f7f7f7}
     ev.stopPropagation();
     this.rowExportOpen = null;
     const head = ["ts", "latitude", "longitude", "range_km", "azimuth", "speed", "heading", "source"];
-    const headLabels = ["Timestamp", "Latitude", "Longitude", "Range (km)", "Azimuth", "Speed", "Heading", "Source"];
+    const headLabels = ["Timestamp", "Latitude", "Longitude", "Range (km)", "Azimuth", "Speed (m/s)", "Heading", "Source"];
     const fileBase = "track_" + t.track_id + "_" + this.stamp(new Date(t.first_seen));
 
     this.fetchPoints(t, (pts) => {
@@ -546,6 +655,7 @@ tr:nth-child(even) td{background:#f7f7f7}
         const data = pts.map((p) => head.map((k) => p[k] !== null && p[k] !== undefined ? p[k] : ""));
         const ws = XLSX.utils.aoa_to_sheet([headLabels, ...data]);
         ws["!cols"] = headLabels.map((h, i) => ({ wch: Math.max(h.length, ...data.slice(0, 20).map((r) => String(r[i] || "").length)) + 2 }));
+        this.styleHeader(ws, headLabels.length);
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, "Track " + t.track_id);
         const buf = XLSX.write(wb, { bookType: "xlsx", type: "array" });
@@ -562,8 +672,10 @@ body{font-family:Arial,sans-serif;margin:20px;color:#222}
 h2{margin:0 0 4px;font-size:18px}
 .sub{color:#666;font-size:12px;margin-bottom:12px}
 table{width:100%;border-collapse:collapse;font-size:11px}
-th{background:#2464ac;color:#fff;padding:5px 6px;text-align:left}
-td{padding:4px 6px;border-bottom:1px solid #ddd}
+/* th{background:#2464ac;color:#fff;padding:5px 6px;text-align:left}
+td{padding:4px 6px;border-bottom:1px solid #ddd}   (earlier: row lines only) */
+th{background:#2464ac;color:#fff;padding:5px 6px;text-align:left;border:1px solid #1b4c84}
+td{padding:4px 6px;border:1px solid #bbb}
 tr:nth-child(even) td{background:#f7f7f7}
 .footer{margin-top:14px;font-size:10px;color:#888}
 </style></head><body>
@@ -663,25 +775,62 @@ tr:nth-child(even) td{background:#f7f7f7}
   }
 
   // ---------- Edge / corner resize ----------
-  startResize(event: MouseEvent, dir: string) {
+  // startResize(event: MouseEvent, dir: string) {   // earlier: mouse only (tablets could not resize)
+  startResize(event: MouseEvent | TouchEvent, dir: string) {
     event.preventDefault();
     event.stopPropagation();
+    const pt = this.pointOf(event);
+    if (!pt) return;
     this.isResizing = true;
     this.resizeDir = dir;
-    this.resizeStartX = event.clientX;
-    this.resizeStartY = event.clientY;
+    this.resizeStartX = pt.x;
+    this.resizeStartY = pt.y;
+    if ((event as TouchEvent).touches) this.listenTouchResize();
     const panel = (event.target as HTMLElement).closest('.th-panel') as HTMLElement;
     if (!panel) return;
     const r = panel.getBoundingClientRect();
-    this.startRect = { top: r.top, left: r.left, width: r.width, height: r.height };
+    // this.startRect = { top: r.top, left: r.left, width: r.width, height: r.height };   // earlier
+    // After a drag the panel carries a translate() from the drag; the box above includes it. Take it out, or the
+    // resize adds the drag distance a second time and the panel jumps.
+    let tx = 0, ty = 0;
+    try {
+      const m = getComputedStyle(panel).transform;
+      const v = m && m !== 'none' ? m.match(/matrix(3d)?\(([^)]+)\)/) : null;
+      if (v) { const n = v[2].split(',').map(Number); tx = v[1] ? n[12] : n[4]; ty = v[1] ? n[13] : n[5]; }
+    } catch (e) { tx = 0; ty = 0; }
+    this.startRect = { top: r.top - (ty || 0), left: r.left - (tx || 0), width: r.width, height: r.height };
+  }
+
+  // Touch resizing (tablet): document touchmove must be registered as non-passive to stop the page from scrolling
+  private touchMoveFn: any = null;
+  private touchEndFn: any = null;
+  private pointOf(e: any): { x: number; y: number } | null {
+    const t = e && e.touches && e.touches.length ? e.touches[0] : (e && e.changedTouches && e.changedTouches.length ? e.changedTouches[0] : e);
+    return t && typeof t.clientX === 'number' ? { x: t.clientX, y: t.clientY } : null;
+  }
+  private listenTouchResize() {
+    this.stopTouchResize();
+    this.touchMoveFn = (e: TouchEvent) => this.onResizeMove(e);
+    this.touchEndFn = () => { this.onResizeEnd(); this.stopTouchResize(); };
+    document.addEventListener('touchmove', this.touchMoveFn, { passive: false } as any);
+    document.addEventListener('touchend', this.touchEndFn);
+    document.addEventListener('touchcancel', this.touchEndFn);
+  }
+  private stopTouchResize() {
+    if (this.touchMoveFn) document.removeEventListener('touchmove', this.touchMoveFn, { passive: false } as any);
+    if (this.touchEndFn) { document.removeEventListener('touchend', this.touchEndFn); document.removeEventListener('touchcancel', this.touchEndFn); }
+    this.touchMoveFn = null; this.touchEndFn = null;
   }
 
   @HostListener('document:mousemove', ['$event'])
-  onResizeMove(event: MouseEvent) {
+  // onResizeMove(event: MouseEvent) {   // earlier: mouse only
+  onResizeMove(event: MouseEvent | TouchEvent) {
     if (!this.isResizing) return;
     event.preventDefault();
-    const dx = event.clientX - this.resizeStartX;
-    const dy = event.clientY - this.resizeStartY;
+    const pt = this.pointOf(event);
+    if (!pt) return;
+    const dx = pt.x - this.resizeStartX;
+    const dy = pt.y - this.resizeStartY;
     const dir = this.resizeDir;
     const s = this.startRect;
     let newTop = s.top, newLeft = s.left, newW = s.width, newH = s.height;

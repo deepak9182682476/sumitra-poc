@@ -28,7 +28,10 @@ const corsOptions = {
 app.use(cors(corsOptions));
 
 // parse requests of content-type - application/json
-app.use(bodyParser.json());
+// app.use(bodyParser.json());   (earlier: default limit 100 KB)
+// Clear All sends every alarm in the list in one request (about 0.5 KB each, ~190 KB for 380 alarms).
+// Over 100 KB the request was refused ("request entity too large"), nothing was cleared and the alarms came back on reload.
+app.use(bodyParser.json({ limit: '10mb' }));
 
 // parse requests of content-type - application/x-www-form-urlencoded
 app.use(bodyParser.urlencoded({ extended: true }));

@@ -1,12 +1,21 @@
 //import { fromLonLat } from 'ol/proj';  // correct - named import
 export const server_info = {
-    SERVER_IP: 'localhost',
-    LOCAL_MAP_SERVER_IP: 'localhost',
-    PEER_IP: '172.16.8.237', // other PC: UAV commands
+    // SERVER_IP: '10.100.239.253',   (earlier: broke when the laptop's IP changed)
+    SERVER_IP: window.location.hostname,   // the address you opened the app with (laptop: localhost, tablet: laptop IP)
+    // LOCAL_MAP_SERVER_IP: '10.100.239.253',   (earlier)
+    LOCAL_MAP_SERVER_IP: window.location.hostname,
+    // Integrator PC (backend developer): camera API :8000, drone API :7999, Kafka :9092.
+    // CHANGE ONLY THIS ONE LINE when the integrator address changes (guide v3.1 §2, review M1).
+    // The backend reads the same address from INTEGRATOR_HOST in its .env (Kafka).
+    INTEGRATOR_HOST: '172.16.8.213',   // integrator's current DHCP address; the fixed site address will follow
+    // PEER_IP: '192.168.3.197', // other PC: UAV commands   (earlier value)
+    PEER_IP: '',      // filled in below from INTEGRATOR_HOST
     // Camera control server (Slew TI buttons, PTZ, tracker). Was hard-coded in data.service.ts.
-    CAMERA_API: 'http://10.91.245.227:8000',
+    // CAMERA_API: 'http://192.168.3.197:8000',   (earlier value)
+    CAMERA_API: '',   // filled in below from INTEGRATOR_HOST: http://<INTEGRATOR_HOST>:8000
     // Drone REST API (drone.server, spec v2 port 7999): pursue track, fly_to, altitude, RTL, nudge, gimbal, telemetry
-    DRONE_API: 'http://172.16.8.237:7999',
+    // DRONE_API: 'http://192.168.3.197:7999',   (earlier value)
+    DRONE_API: '',    // filled in below from INTEGRATOR_HOST: http://<INTEGRATOR_HOST>:7999
     // true  = UAV Controls drive the simulated drone on the map (no real drone needed, for testing)
     // false = UAV Controls send to DRONE_API
     // DRONE_DEMO: true,   // earlier value (simulated drone for testing)
@@ -21,24 +30,41 @@ export const server_info = {
     // UAV_CONTROL: 'icd',   // earlier value: our own backend sends the ICD over UDP
     UAV_CONTROL: 'drone_api',
     // Bearer token for DRONE_API, only needed when the integrator runs with API_AUTH_ENABLED=true ('' = none)
+    // DRONE_API_TOKEN: '',   (earlier name; still read if INTEGRATOR_API_TOKEN is empty)
     DRONE_API_TOKEN: '',
+    // Bearer token for BOTH the camera API (:8000) and the drone API (:7999) when the site switches
+    // API_AUTH_ENABLED=true (review M3). '' = auth off (default). Never commit a real token.
+    INTEGRATOR_API_TOKEN: '',
+    // Send "X-Client: sumitra-c2" on every request to :8000 / :7999 so the integrator's request log labels our calls.
+    // If camera / drone buttons stop working with a browser CORS error, set this to false.
+    SEND_X_CLIENT: true,
+    // Client timeouts (review M4, guide §2): /visual_track/* wait for the drone's ACK, everything else answers at once
+    INTEGRATOR_TIMEOUT_MS: 3000,
+    INTEGRATOR_VISUAL_TRACK_TIMEOUT_MS: 8000,
     // Resolution of the UAV camera picture (ICD 6.2). Clicked points are sent in these pixels,
     // whatever size the video window is on screen.
     UAV_VIDEO_WIDTH: 1280,
     UAV_VIDEO_HEIGHT: 720,
     SERVER_WS_PORT: '8082'
 }
+// Camera and drone API addresses come from the one INTEGRATOR_HOST setting above (review M1)
+server_info.CAMERA_API = 'http://' + server_info.INTEGRATOR_HOST + ':8000';
+server_info.DRONE_API = 'http://' + server_info.INTEGRATOR_HOST + ':7999';
+server_info.PEER_IP = server_info.INTEGRATOR_HOST;
 
 // Live video links - NOT from PEER_IP. Paste the links provided by the RTS team here.
 // (Slew TI window shows DAY / THERMAL, UAV window shows UAV)
 export const stream_urls = {
     // DAY: 'https://itms.gctp.in/stream?ip=10.0.207.190',   // earlier value, kept for reference
-    DAY: 'http://172.16.8.204:5004/stream?ip=172.16.8.191',             // camera 7003 (RTSP: plays in VLC, not in the app)
+    // DAY: 'http://172.16.8.204:5004/stream?ip=192.168.3.197',   (earlier)
+    DAY: 'http://' + window.location.hostname + ':5004/stream?ip=192.168.3.197',             // camera 7003 (RTSP: plays in VLC, not in the app)
+    //DAY: 'http://' + window.location.hostname + ':5004/stream?ip=192.168.3.197', 
     THERMAL: 'http://192.168.2.146:8091/thermal',            // thermal camera (earlier value)
     // UAV: 'https://itms.gctp.in/stream?ip=10.0.207.190',      // drone camera (earlier value)
     // SDE UAV camera: rtsp://192.168.144.33:8554/live (ICD), played through the streaming server as MJPEG 1280x720.
     // To test with the recorded video instead, use ...?ip=uav-test
-    UAV: 'http://172.16.8.204:5004/stream?ip=192.168.144.33',
+    // UAV: 'http://172.16.8.204:5004/stream?ip=192.168.144.33',   (earlier)
+    UAV: 'http://' + window.location.hostname + ':5004/stream?ip=192.168.144.33',
     // DEMO_FEED: 'on'   = always show the animated DEMO video (for testing without cameras)
     //            'auto' = show the real link, switch to DEMO only if it fails to load
     //            'off'  = real links only
@@ -172,7 +198,9 @@ export const config = {
     types: [
         {
             type: "image",
-            source: "./assets/sensor-icons/UAV-26px.svg",
+            // source: "./assets/sensor-icons/UAV-26px.svg",   (earlier: same icon as the live drone, looked like a 2nd drone)
+            // The "uav" layer draws each drone's home / return-to-launch point (uav.rth_location), not the drone itself.
+            source: "./assets/sensor-icons/UAV-Home-26px.svg",
             sensor_type: "uav",
         },
         {

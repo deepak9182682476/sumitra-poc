@@ -2,7 +2,7 @@ require("dotenv").config();
 
 const env = {
   server_host: process.env.HOST,
-  
+
   server_port: process.env.PORT,
   base_url: 'http://' + process.env.HOST + ':' + process.env.PORT + '/api',
   ros_web_url: process.env.ROS_WEB_URL,
@@ -27,9 +27,20 @@ const env = {
   jwt_secret_key: process.env.JWT_SECRET_KEY,
   tcp_host: process.env.TCP_SOCKET_HOST,
   // Other PC: camera/UAV APIs, recording, UAV TCP. Change here, or set PEER_HOST in .env.
-  peer_host: process.env.PEER_HOST || '172.16.8.237',
+  // peer_host: process.env.PEER_HOST || '172.16.8.237',   // earlier IP of the other PC
+  // peer_host: process.env.PEER_HOST || '192.168.3.197',   // earlier
+  // Integrator PC (review M1): ONE setting, INTEGRATOR_HOST in .env, gives the Kafka broker and the other-PC address.
+  // The UI uses the same address from INTEGRATOR_HOST in ui/src/config/config.ts. PEER_HOST / KAFKA_BROKERS still override it.
+  integrator_host: process.env.INTEGRATOR_HOST || '172.16.8.213',
+  peer_host: process.env.PEER_HOST || process.env.INTEGRATOR_HOST || '172.16.8.213',
   // Kafka broker(s) the radar consumer reads 'radar_processed' from (comma-separated)
-  kafka_brokers: (process.env.KAFKA_BROKERS || '172.16.8.237:9092').split(',').map(b => b.trim()),
+  // kafka_brokers: (process.env.KAFKA_BROKERS || '172.16.8.237:9092').split(',').map(b => b.trim()),   // earlier
+  // kafka_brokers: (process.env.KAFKA_BROKERS || '192.168.3.197:9092').split(',').map(b => b.trim()),   // earlier
+  kafka_brokers: (process.env.KAFKA_BROKERS || ((process.env.INTEGRATOR_HOST || '172.16.8.213') + ':9092')).split(',').map(b => b.trim()),
+  // Old calls to the other PC that nothing serves any more (review S4): port 5000 (/rtl, /takeoff, /command,
+  // /start|stop/record), TCP 3250 / 3251 and the direct SDE UDP route (/api/uav, binds UDP 3250 / 3257).
+  // Off by default; set LEGACY_PEER_CALLS=on in .env to switch them back on. The code is kept.
+  legacy_peer_calls: (process.env.LEGACY_PEER_CALLS || 'off') === 'on',
   // Also read the drone position from Kafka topic 'drone_telemetry' (spec v2). Optional - the UI also polls :7999/telemetry.
   // Set DRONE_TELEMETRY_KAFKA=off in .env to switch it off.
   drone_telemetry_kafka: (process.env.DRONE_TELEMETRY_KAFKA || 'on') !== 'off',
@@ -39,7 +50,7 @@ const env = {
   uavThresholdHeight: 100,
   earlyAlarmThreshold: 400, // in meters
   evidence_path: process.env.EVIDENCE_PATH,
-  boundaryPoints: [[76.53903185, 14.3916548], 
+  boundaryPoints: [[76.53903185, 14.3916548],
   [76.53903185, 14.3916548],
   [76.5387277, 14.3911429],
   [76.5387277, 14.3911429],

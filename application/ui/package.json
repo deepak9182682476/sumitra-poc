@@ -45,6 +45,7 @@
     "tslib": "^2.0.0",
     "ws": "^7.5.5",
     "xlsx": "^0.17.2",
+    "xlsx-js-style": "^1.2.0",
     "zone.js": "~0.10.3"
   },
   "devDependencies": {

@@ -20,8 +20,11 @@ let earlyWarningsInfo = [];
 // trackStore.GAP_SECONDS it is a NEW target: it gets its own alarm (the old one is kept with its timestamp).
 let lastSeenById = {};
 const newSessionIds = new Set();
-function startNewTrackSession(id) {
+const radarReusedIds = new Set();   // ids the integrator confirmed as re-used (track.uid changed)
+const lastUidById = {};   // track id -> integrator track.uid of its latest report
+function startNewTrackSession(id, byIntegrator) {
   const key = String(id);
+  if (byIntegrator) radarReusedIds.add(key);
   console.log(`[track] track ${key} seen again after more than ${trackStore.GAP_SECONDS} s - treating it as a new target`);
   earlyWarningsInfo = earlyWarningsInfo.filter((ew) => String(ew.id) !== key); // raise a new alarm
   delete tracksById[key];                                                      // new trail, not joined to the old one
@@ -222,7 +225,13 @@ exports.track = async (req, res, next) => {
       const nowMs = Date.now();
       const prevSeen = lastSeenById[String(trackInfo.id)];
       lastSeenById[String(trackInfo.id)] = nowMs;
-      if (prevSeen && nowMs - prevSeen > trackStore.GAP_SECONDS * 1000) startNewTrackSession(trackInfo.id);
+      // Integrator (Dec 2026) marks a re-used number itself: track.uid changes and uid_reason says why
+      // ("gap_far" / "gap_long" / "jump"). "first_seen" only means the integrator restarted: same target.
+      const rawTrack = trackInfo.raw || {};
+      const prevUid = lastUidById[String(trackInfo.id)];
+      if (rawTrack.uid) lastUidById[String(trackInfo.id)] = rawTrack.uid;
+      const integratorSaysNew = !!(rawTrack.uid && prevUid && rawTrack.uid !== prevUid && rawTrack.uid_reason !== "first_seen");
+      if (integratorSaysNew || (prevSeen && nowMs - prevSeen > trackStore.GAP_SECONDS * 1000)) startNewTrackSession(trackInfo.id, integratorSaysNew);
       // Track History: save this position (Kafka radar and Manual Input "through backend")
       const raw = trackInfo.raw || {};
       trackStore.savePoint({
@@ -276,7 +285,7 @@ exports.track = async (req, res, next) => {
         }).catch((err) => {
           console.log("isLatLngExistsInzone error:", err);
         });
-        sendTracktoUI("radar_tracks", 1, trackInfo.id, trackInfo.tail, trackInfo.range);
+        sendTracktoUI("radar_tracks", 1, trackInfo.id, trackInfo.tail, trackInfo.range, rawTrack);
       }
     }
   }
@@ -434,6 +443,7 @@ function sendAlarmDataToAlarmService(lat, lon, id, type, st, ip, range) {
     sensors_triggered: st,
     range: range,
     new_session: newSessionIds.delete(String(id)), // true = this id was re-used for a new target
+    radar_reused: radarReusedIds.delete(String(id)), // true = the integrator confirmed it (track.uid changed)
   };
   options.method = "POST";
   options.json = true;
@@ -526,8 +536,11 @@ function sendAlarmDataToAlarmService(lat, lon, id, type, st, ip, range) {
 
 // Store coordinates per id
 let tracksById = {};
+// Points kept per track trail (radar updates every 5-10 s, so 300 = roughly 25-50 min of path). The whole
+// trail is sent on every update; without a limit the message grew for as long as the target lived.
+const TRAIL_MAX_POINTS = Math.max(2, parseInt(process.env.TRACK_TRAIL_POINTS || "300", 10) || 300);
 
-async function sendTracktoUI(category, type, id, track, range) {
+async function sendTracktoUI(category, type, id, track, range, raw) {
 
   // Ensure we have an array for this id
   if (!tracksById[id]) {
@@ -536,15 +549,20 @@ async function sendTracktoUI(category, type, id, track, range) {
 
   // Push coordinate (assuming track[0] is [lng, lat])
   tracksById[id].push(track[0]);
+  if (tracksById[id].length > TRAIL_MAX_POINTS) tracksById[id].splice(0, tracksById[id].length - TRAIL_MAX_POINTS);
 
-  // If this id has more than 3 coordinates
-  if (tracksById[id].length > 3) {
+  // A line needs two points. (Was "more than 3": a new target showed no trail until its 4th report.)
+  if (tracksById[id].length >= 2) {
 
+    raw = raw || {};
     const lineWrapper = {
       category: category,
       type: type,
       id: id,
       range: range,
+      uid: raw.uid || null,               // integrator: changes when the radar re-uses the number
+      coasted: raw.status === 1,          // radar: 1 = coasted (predicted, no fresh detection)
+      updated_at: Date.now(),
       data: tracksById[id]
     };
 

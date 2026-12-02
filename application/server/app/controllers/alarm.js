@@ -13,6 +13,8 @@ let isAutoManualMode = "manual";   // Manual is the default mode (operator assig
 // Old Bhuj rule: with one active alarm in a zone the backend switched to AUTO and sent the UAV by itself.
 // Off by default for Sundarbans (the operator chooses). Set AUTO_MODE_SWITCH=on in .env to bring it back.
 const AUTO_MODE_SWITCH = (process.env.AUTO_MODE_SWITCH || "off") === "on";
+// Same track id back after a gap while its alarm is still open: off = keep the same alarm (default), on = new alarm
+const NEW_ALARM_AFTER_GAP = (process.env.NEW_ALARM_AFTER_GAP || "off") === "on";
 const alarms_queue = [];
 
 // Retrieve all data from the database.
@@ -180,7 +182,11 @@ exports.acknowledgeClearAlarm = async (req, res, next) => {
           return {
             alarm_id: item.alarm_id,
             event_type: 2,
-            timeofevent: new Date().toISOString(),
+            // timeofevent: new Date().toISOString(),   (earlier)
+            // Earlier: the UTC time from Node. New alarms are saved with the database's now() (local time, 5 h 30 m
+            // ahead), so the "cleared" row looked OLDER than the alarm and the alarm came back after a reload.
+            // Now the same now() as a single Acknowledge / Clear (filled in below).
+            timeofevent: "now()",
             location:
               "SRID=4326;POINT(" +
               item.location.coordinates[0] +
@@ -191,6 +197,7 @@ exports.acknowledgeClearAlarm = async (req, res, next) => {
         })
         .map((item) =>
           Object.keys(item).map((key) => {
+            if (key === "timeofevent") return "now()";   // database time, not quoted
             return item[key] == null || item[key] == ""
               ? "null"
               : `${str(item[key])}`;
@@ -789,8 +796,14 @@ async function newOccurrence(alarmInfo, prev) {
   try {
     let reason = null;
     if (prev && prev.event_type == 2) reason = "its previous alarm was cleared";
-    else if (alarmInfo.new_session) reason = `it was not seen for more than ${trackStore.GAP_SECONDS} s`;
-    else {
+    // The integrator confirmed a different target under the same number (track.uid changed: far from the
+    // old one, or an impossible jump): always a new alarm, whatever NEW_ALARM_AFTER_GAP says.
+    else if (alarmInfo.radar_reused) reason = "the radar re-used the number for a new target";
+    // A track that comes back after a gap while its alarm is still OPEN keeps that same alarm (one card per track id).
+    // Earlier a gap of more than GAP_SECONDS also created a second alarm for the same track id;
+    // set NEW_ALARM_AFTER_GAP=on in .env to bring that back.
+    else if (NEW_ALARM_AFTER_GAP && alarmInfo.new_session) reason = `it was not seen for more than ${trackStore.GAP_SECONDS} s`;
+    else if (NEW_ALARM_AFTER_GAP) {
       const s = await trackStore.secondsSinceLastSeen(alarmInfo.alarm_id);
       if (s !== null && s > trackStore.GAP_SECONDS) reason = `it was not seen for ${Math.round(s)} s`;
     }

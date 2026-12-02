@@ -1,0 +1,585 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Sundarbans integrator — Camera API (AVGS50)",
+    "version": "3.0",
+    "description": "Calls the C2 / UI uses. Contract: docs/ui_integration/UI_INTEGRATION_GUIDE.md §4."
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health",
+        "operationId": "get_health",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/home": {
+      "post": {
+        "summary": "Home",
+        "description": "Stop tracking and return to the home position.",
+        "operationId": "post_home",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/move": {
+      "post": {
+        "summary": "Move",
+        "description": "Direct manual pan/tilt/zoom control (also used by external tracker mode).",
+        "operationId": "post_move",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input; nothing was sent to the hardware",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ptz": {
+      "post": {
+        "summary": "Slew Once",
+        "operationId": "post_ptz",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input; nothing was sent to the hardware",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/track/start": {
+      "post": {
+        "summary": "Track Start",
+        "operationId": "post_track_start",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input; nothing was sent to the hardware",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/track/stop": {
+      "post": {
+        "summary": "Track Stop",
+        "description": "Stop tracking; the camera holds its current position.",
+        "operationId": "post_track_stop",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tracker": {
+      "post": {
+        "summary": "Tracker",
+        "description": "The camera's OWN video tracker (AVGS50 ICD §14) — not radar tracking.\n\nRadar tracking (/ptz, /track/start, /track/stop) aims the camera from radar updates.\nThis endpoint tells the camera to lock onto what is in its video and follow it itself.",
+        "operationId": "post_tracker",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input; nothing was sent to the hardware",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/velocity": {
+      "post": {
+        "summary": "Velocity",
+        "description": "Turn the camera at a speed (ICD 15.12/15.13). Disabled unless CAMERA_VELOCITY_ENABLED.\n\nEach call moves for at most duration_s, then the camera stops by itself; repeat the\ncall (e.g. every second while a button is held) to keep going. Refused while radar\ntracking or the visual lock is on, because both steer the camera themselves.",
+        "operationId": "post_velocity",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VelocityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input; nothing was sent to the hardware",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/velocity/stop": {
+      "post": {
+        "summary": "Velocity Stop",
+        "description": "Stop a velocity move now (speed 0, back to Position mode). Always allowed.",
+        "operationId": "post_velocity_stop",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/zoom/preset": {
+      "post": {
+        "summary": "Zoom Preset",
+        "description": "Set an exact preset per lens (wire data values), then read it back.",
+        "operationId": "post_zoom_preset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZoomPresetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input; nothing was sent to the hardware",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/zoom/presets": {
+      "get": {
+        "summary": "Zoom Presets",
+        "description": "The preset ladders the camera team's table defines, widest first.",
+        "operationId": "get_zoom_presets",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/zoom/step": {
+      "post": {
+        "summary": "Zoom Step",
+        "description": "One preset in or out from the preset the camera reports NOW (read first).\nAt the end of the ladder nothing is sent. Pauses distance-based auto-zoom\nuntil the next /track/start or /ptz.",
+        "operationId": "post_zoom_step",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZoomStepRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input; nothing was sent to the hardware",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "MoveRequest": {
+        "properties": {
+          "pan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pan"
+          },
+          "tilt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tilt"
+          },
+          "zoom_distance_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zoom Distance M"
+          },
+          "gimbal_mode": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gimbal Mode"
+          }
+        },
+        "type": "object",
+        "title": "MoveRequest"
+      },
+      "TrackRequest": {
+        "properties": {
+          "track_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Track Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "track_id"
+        ],
+        "title": "TrackRequest"
+      },
+      "TrackerRequest": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "title": "Mode",
+            "default": ""
+          },
+          "track_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Id"
+          }
+        },
+        "type": "object",
+        "title": "TrackerRequest"
+      },
+      "VelocityRequest": {
+        "properties": {
+          "pan_dps": {
+            "type": "number",
+            "title": "Pan Dps",
+            "default": 0.0
+          },
+          "tilt_dps": {
+            "type": "number",
+            "title": "Tilt Dps",
+            "default": 0.0
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          }
+        },
+        "type": "object",
+        "title": "VelocityRequest"
+      },
+      "ZoomPresetRequest": {
+        "properties": {
+          "eo": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eo"
+          },
+          "ir": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ir"
+          },
+          "verify": {
+            "type": "boolean",
+            "title": "Verify",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "ZoomPresetRequest"
+      },
+      "ZoomStepRequest": {
+        "properties": {
+          "dir": {
+            "type": "string",
+            "title": "Dir"
+          },
+          "lens": {
+            "type": "string",
+            "title": "Lens",
+            "default": "both"
+          },
+          "verify": {
+            "type": "boolean",
+            "title": "Verify",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "dir"
+        ],
+        "title": "ZoomStepRequest"
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "title": "ErrorResponse",
+        "description": "Every error. 'error' repeats 'message' on camera errors (v1 clients read it).",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "error"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "supported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Only when the site sets API_AUTH_ENABLED=true. /health never needs it."
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "http://{integrator_ip}:8000",
+      "variables": {
+        "integrator_ip": {
+          "default": "127.0.0.1"
+        }
+      }
+    }
+  ],
+  "security": [
+    {},
+    {
+      "bearer": []
+    }
+  ]
+}

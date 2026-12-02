@@ -102,7 +102,12 @@ export class SidebarComponent implements OnInit, OnDestroy, DoCheck {
   }
 
   ngOnInit(): void {
-    try { this.dockedOut = localStorage.getItem("sumitra_alarm_list_docked_out") === "1"; } catch (e) { }
+    try {
+      const saved = localStorage.getItem("sumitra_alarm_list_docked_out");
+      this.dockedOut = saved === "1";
+      // tablet portrait / small screens: start with the alarm list folded so the map has room (the >> tab opens it)
+      if (saved === null && window.innerWidth < 900) this.dockedOut = true;
+    } catch (e) { }
     this.applyDockState(false);
     this.alarmDataService.alarms$.subscribe(data => {
       this.alarmsData = data;

@@ -1,0 +1,734 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Sundarbans integrator — UAV API (SDE Spotter)",
+    "version": "3.0",
+    "description": "Calls the C2 / UI uses. Contract: docs/ui_integration/UI_INTEGRATION_GUIDE.md §5."
+  },
+  "paths": {
+    "/camera/{action}": {
+      "post": {
+        "summary": "Camera Action",
+        "description": "Payload camera control: up | down | zoom_in | zoom_out.",
+        "operationId": "post_camera_action",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Action"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input; nothing was sent to the hardware",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/command": {
+      "post": {
+        "summary": "Send Command",
+        "description": "Send one raw ICD command, e.g. {\"command\": \"MOVE_FORWARD\"}.",
+        "operationId": "post_command",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CommandRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input; nothing was sent to the hardware",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fly_to": {
+      "post": {
+        "summary": "Fly To",
+        "description": "Direct waypoint, bypassing radar.",
+        "operationId": "post_fly_to",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/FlyToRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input; nothing was sent to the hardware",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fly_track": {
+      "post": {
+        "summary": "Fly Track",
+        "description": "Begin pursuing a radar track. The drone is re-vectored on every update.",
+        "operationId": "post_fly_track",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/FlyTrackRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input; nothing was sent to the hardware",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Health",
+        "operationId": "get_health",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/move/{direction}": {
+      "post": {
+        "summary": "Move",
+        "description": "Relative movement: forward | backward | left | right | yaw_left | yaw_right.",
+        "operationId": "post_move_direction",
+        "parameters": [
+          {
+            "name": "direction",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Direction"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input; nothing was sent to the hardware",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rtl": {
+      "get": {
+        "summary": "Rtl",
+        "description": "Return to launch. Always allowed. Clears pursuit FIRST so the next radar\nmessage cannot issue a fresh waypoint that overrides the return, and stops\nvisual tracking (without waiting for its ACK) before sending RTL.",
+        "operationId": "get_rtl",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Rtl",
+        "description": "Return to launch. Always allowed. Clears pursuit FIRST so the next radar\nmessage cannot issue a fresh waypoint that overrides the return, and stops\nvisual tracking (without waiting for its ACK) before sending RTL.",
+        "operationId": "post_rtl",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/set_altitude": {
+      "post": {
+        "summary": "Set Altitude",
+        "operationId": "post_set_altitude",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SetAltitudeRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input; nothing was sent to the hardware",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stop_tracking": {
+      "post": {
+        "summary": "Stop Tracking",
+        "description": "Stop radar pursuit without commanding a return (not visual tracking: see /visual_track/stop).",
+        "operationId": "post_stop_tracking",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/telemetry": {
+      "get": {
+        "summary": "Get Telemetry",
+        "description": "Current state of every known drone, with age and a stale flag.\nThis is the endpoint C2 polls to place the aircraft on the map.",
+        "operationId": "get_telemetry",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/telemetry/{drone_key}": {
+      "get": {
+        "summary": "Get Telemetry One",
+        "operationId": "get_telemetry_drone_key",
+        "parameters": [
+          {
+            "name": "drone_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Drone Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input; nothing was sent to the hardware",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/visual_track/detection": {
+      "post": {
+        "summary": "Visual Track Detection",
+        "description": "Turn onboard object detection on or off (SET_DETECTION → DetectionStatus).",
+        "operationId": "post_visual_track_detection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DetectionRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input; nothing was sent to the hardware",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/visual_track/select": {
+      "post": {
+        "summary": "Visual Track Select",
+        "description": "Lock the drone's onboard tracker on the clicked pixel (Start_Tracking → TrackStatus).\nRev 03 §6.2: detection must be ON first, so it is switched on here when not known to be ON.",
+        "operationId": "post_visual_track_select",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SelectTargetRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input; nothing was sent to the hardware",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/visual_track/stop": {
+      "post": {
+        "summary": "Visual Track Stop",
+        "description": "Stop onboard visual tracking (Stop_Tracking → TrackStatus OFF). The drone holds position.\n\nRev 03 §9: normal control is restored only after the stop is confirmed, so manual moves and\nFly stay blocked (visual_lock STOPPING) until TrackStatus OFF arrives, or until\nDRONE_ACK_TIMEOUT_S passes without an answer.",
+        "operationId": "post_visual_track_stop",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CommandRequest": {
+        "properties": {
+          "command": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command",
+            "examples": [
+              "MOVE_FORWARD"
+            ]
+          }
+        },
+        "type": "object",
+        "title": "CommandRequest"
+      },
+      "DetectionRequest": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled",
+            "examples": [
+              true
+            ]
+          }
+        },
+        "type": "object",
+        "title": "DetectionRequest"
+      },
+      "FlyToRequest": {
+        "properties": {
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude",
+            "examples": [
+              21.9025
+            ]
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude",
+            "examples": [
+              88.9142
+            ]
+          },
+          "altitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Altitude",
+            "examples": [
+              250.0
+            ]
+          }
+        },
+        "type": "object",
+        "title": "FlyToRequest"
+      },
+      "FlyTrackRequest": {
+        "properties": {
+          "track_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Id",
+            "examples": [
+              105
+            ]
+          }
+        },
+        "type": "object",
+        "title": "FlyTrackRequest"
+      },
+      "SelectTargetRequest": {
+        "properties": {
+          "x": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X",
+            "examples": [
+              640
+            ]
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y",
+            "examples": [
+              360
+            ]
+          },
+          "video_width": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Width",
+            "examples": [
+              1280
+            ]
+          },
+          "video_height": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Height",
+            "examples": [
+              720
+            ]
+          }
+        },
+        "type": "object",
+        "title": "SelectTargetRequest"
+      },
+      "SetAltitudeRequest": {
+        "properties": {
+          "altitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Altitude",
+            "examples": [
+              300.0
+            ]
+          }
+        },
+        "type": "object",
+        "title": "SetAltitudeRequest"
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "title": "ErrorResponse",
+        "description": "Every error. 'error' repeats 'message' on camera errors (v1 clients read it).",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "error"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "supported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Only when the site sets API_AUTH_ENABLED=true. /health never needs it."
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "http://{integrator_ip}:7999",
+      "variables": {
+        "integrator_ip": {
+          "default": "127.0.0.1"
+        }
+      }
+    }
+  ],
+  "security": [
+    {},
+    {
+      "bearer": []
+    }
+  ]
+}

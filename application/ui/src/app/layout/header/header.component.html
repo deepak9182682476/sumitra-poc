@@ -209,14 +209,42 @@
                                 <img class="theme-icon" src="assets/Theme-24px.svg" />
                             </a>
                         </li>
+                        <!-- Alarm sound: on = speaker; click for Stop this sound / Mute 5 min / 30 min / until turned on (max 60 min).
+                             Muted = amber chip with the time left; click it to turn the sound on again. Alarms still
+                             appear in the list, on the map and on the bell; only the sound is off. -->
+                        <li class="nav-item p-0 m-0 alarm-sound" *ngIf="soundState as snd">
+                            <span *ngIf="!snd.muted" class="btn nav-link p-0 m-0" dropdown placement="bottom right">
+                                <a href id="alarm-sound-link" dropdownToggle (click)="false" title="Alarm sound: on"
+                                    aria-controls="alarm-sound-dropdown" aria-label="Alarm sound on. Open mute options">
+                                    <i class="fa fa-volume-up alarm-sound-icon" aria-hidden="true"></i>
+                                </a>
+                                <ul id="alarm-sound-dropdown" *dropdownMenu class="dropdown-menu dropdown-menu-right"
+                                    role="menu" aria-labelledby="alarm-sound-link">
+                                    <li class="dropdown-header">Alarm sound</li>
+                                    <li><a class="dropdown-item" href (click)="alarmSound.stop(); false">Stop this sound</a></li>
+                                    <li class="dropdown-divider"></li>
+                                    <li><a class="dropdown-item" href (click)="alarmSound.mute(5); false">Mute 5 min</a></li>
+                                    <li><a class="dropdown-item" href (click)="alarmSound.mute(30); false">Mute 30 min</a></li>
+                                    <li><a class="dropdown-item" href (click)="alarmSound.mute(null); false" title="Ends by itself after 60 minutes at the latest">Mute until I turn it on <small class="text-muted">(max 1 h)</small></a></li>
+                                </ul>
+                            </span>
+                            <button *ngIf="snd.muted" type="button" class="alarm-muted-chip" [class.waiting]="snd.waiting"
+                                (click)="alarmSound.unmute()"
+                                [title]="(snd.waiting ? 'Alarm sound muted. An unacknowledged alarm is waiting. ' : 'Alarm sound muted. ') + (snd.manual ? 'It comes back on by itself after 60 minutes at the latest. ' : '') + 'Click to turn the sound on.'">
+                                <i class="fa fa-volume-off" aria-hidden="true"></i>
+                                <span>MUTED</span>
+                                <span *ngIf="snd.remainingS !== null" class="alarm-muted-time">{{ muteLeft(snd.remainingS) }}</span>
+                            </button>
+                        </li>
                         <li class="nav-item p-0 m-0">
                             <a class="btn nav-link p-0 m-0" aria-controls="settings-link-dropdown" title="Notifications"
                                 *ngIf="isSignedIn">
                                 <span *ngIf="systemNotifications.length > 0">
                                     <img class="theme-icon" src="assets/Notifications-24px.svg"
-                                        [popover]="sysNotifyTemplate" placement="right bottom"
-                                        containerClass="sysNotifyPopup" [outsideClick]="true" />
-                                    <span [ngClass]="{'blink' : alarmsLimit}" class="nav-alert messages "
+                                        [popover]="sysNotifyTemplate" placement="bottom"
+                                        containerClass="sysNotifyPopup" [outsideClick]="true"
+                                        (onShown)="newAlarmBlink = false" />
+                                    <span [ngClass]="{'blink' : alarmsLimit || newAlarmBlink}" class="nav-alert messages "
                                         *ngIf="systemNotifications.length > 0">{{systemNotifications.length}}</span>
                                 </span>
                                 <span *ngIf="systemNotifications.length <= 0">
@@ -227,6 +255,7 @@
                                 *ngIf="!isSignedIn">
                                 <img class="theme-icon" src="assets/Notifications-24px.svg" />
                             </a>
+                            <!-- Earlier notification list (buttons sat on top of the text, fixed small height):
                             <ng-template #sysNotifyTemplate>
                                 <ng-scrollbar class="notifications" #scrollable [trackX]="false"
                                     pointerEventsMethod="scrollbar">
@@ -249,6 +278,41 @@
                                         </div>
                                     </div>
                                 </ng-scrollbar>
+                            </ng-template>
+                            -->
+                            <ng-template #sysNotifyTemplate>
+                                <div class="notify-panel">
+                                    <div class="notify-head">
+                                        <span class="notify-title">Notifications <span class="notify-count">{{ visibleNotifications.length }}</span></span>
+                                        <a class="notify-clear-all" (click)="clearAllNotification()" title="Remove all from this list">Clear all</a>
+                                    </div>
+                                    <ng-scrollbar class="notify-list" [trackX]="false" [autoHeightDisabled]="false" pointerEventsMethod="scrollbar">
+                                        <ng-container *ngFor="let message of systemNotifications; let index = index; trackBy: trackNotification">
+                                            <div class="notify-item" *ngIf="!message.isCleared" [class.is-alarm]="message.alarmKey" [class.is-seen]="message.isAck">
+                                                <span class="notify-dot"></span>
+                                                <div class="notify-text">
+                                                    <ng-container *ngIf="message.alarmKey; else plainText">
+                                                        <div class="notify-line1">New alarm<span *ngIf="message.alarmNo !== null"> &middot; Alarm {{ message.alarmNo }}</span></div>
+                                                        <div class="notify-line2">
+                                                            <span *ngIf="message.trackId !== null">Track {{ message.trackId }} &middot; </span>{{ message.zoneText }}
+                                                        </div>
+                                                    </ng-container>
+                                                    <ng-template #plainText><div class="notify-line1">{{ message.content }}</div></ng-template>
+                                                    <div class="notify-time">{{ message.timestamp | date:'dd MMM, h:mm:ss a' }}</div>
+                                                </div>
+                                                <div class="notify-actions" *ngIf="isSignedIn">
+                                                    <!-- stopPropagation: the tapped button changes / disappears, which made the popup think the
+                                                         tap was outside it and close; now the list stays open while you work through it -->
+                                                    <button type="button" class="notify-btn" [class.is-hidden]="message.isAck" [disabled]="message.isAck"
+                                                        (click)="$event.stopPropagation(); updateSystemNotifyStatus(index, 1)" [title]="getTranslationLang('ok') || 'Done'"><i class="fa fa-check"></i></button>
+                                                    <button type="button" class="notify-btn" (click)="$event.stopPropagation(); updateSystemNotifyStatus(index, 0)"
+                                                        [title]="getTranslationLang('clear') || 'Remove from list'"><i class="fa fa-times"></i></button>
+                                                </div>
+                                            </div>
+                                        </ng-container>
+                                        <div class="notify-empty" *ngIf="!visibleNotifications.length">No new notifications</div>
+                                    </ng-scrollbar>
+                                </div>
                             </ng-template>
                         </li>
 

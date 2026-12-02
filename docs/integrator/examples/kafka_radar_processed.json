@@ -1,0 +1,46 @@
+{
+  "header": {
+    "start_qualifier": 4369,
+    "msg_id": 1,
+    "date": "10-11-2026",
+    "time_utc_ms": 56420100,
+    "msg_len": 130
+  },
+  "track": {
+    "id": 105,
+    "status": 0,
+    "hmp": 100,
+    "latitude": 21.9025,
+    "longitude": 88.9142,
+    "pos_x": 100.0,
+    "pos_y": 200.0,
+    "vel_vx": 7.5,
+    "vel_vy": -3.2,
+    "sigma_x": 0.0,
+    "sigma_y": 0.0,
+    "sigma_vx": 0.0,
+    "sigma_vy": 0.0,
+    "range": 12.45,
+    "range_m": 12450.0,
+    "azimuth": 54.3,
+    "velocity": 10.5,
+    "heading": 113.0,
+    "dcpa": 0.0,
+    "tcpa": 0.0,
+    "bcr": 0.0,
+    "bct": 0.0
+  },
+  "plot": {
+    "guard_zone": 1,
+    "break_criteria": 2,
+    "detections": 42,
+    "cluster_id": 7,
+    "plot_azi": 54.3,
+    "plot_rng": 12450.0,
+    "plot_strength": 500,
+    "plot_filter": 1,
+    "plot_lat": 21.9025,
+    "plot_lon": 88.9142
+  },
+  "ingest_time": 1794291510.03
+}

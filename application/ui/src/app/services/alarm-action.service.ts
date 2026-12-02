@@ -2,6 +2,7 @@
 // Remembers what the operator did to each alarm (ack, cancel, UAV, home).
 // POC: stored in this browser's localStorage only (not shared, lost if storage is cleared).
 import { Injectable } from "@angular/core";
+import { Subject } from "rxjs";
 
 export type AlarmAction = "seen" | "ack" | "reject" | "uav" | "home" | "done";  // "seen" = alarm appeared (no action yet)
 
@@ -34,6 +35,17 @@ const STORAGE_KEY = "sumitra_alarm_actions";
 
 @Injectable({ providedIn: "root" })
 export class AlarmActionService {
+  // Every recorded action is also announced, so other parts of the screen can react at once
+  // (e.g. the notification bell drops an alarm when it is acknowledged or cleared).
+  private actionEvents = new Subject<{ alarmId: string; action: AlarmAction; alarmNo?: any }>();
+  readonly actions$ = this.actionEvents.asObservable();
+
+  /** True when this action was already recorded for the alarm. */
+  has(alarmId: any, action: AlarmAction): boolean {
+    if (alarmId === null || alarmId === undefined || alarmId === "") return false;
+    return (this.read()[String(alarmId)] || []).some((e) => e.action === action);
+  }
+
   private read(): ActionStore {
     try {
       return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {};
@@ -66,6 +78,7 @@ export class AlarmActionService {
     }
     data[key] = entries;
     this.write(data);
+    this.actionEvents.next({ alarmId: key, action, alarmNo });
   }
 
   /** Category of one alarm, from all of its recorded actions. */
