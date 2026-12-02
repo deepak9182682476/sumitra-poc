@@ -72,8 +72,12 @@
             [class.dim]="isDim(s.key)" [class.selected]="pieSelected === s.key"
             (mouseenter)="hoverSlice(s.key)" (mouseleave)="hoverSlice(null)" (click)="selectSlice(s.key)"></path>
         </ng-container>
+        <!-- centre of the ring: click = show all again (clears the selected group) -->
+        <circle cx="80" cy="80" r="37" class="th-pie-hole" [class.clickable]="pieSelected"
+                (click)="clearPieSelection()"><title>{{ pieSelected ? 'Show all' : '' }}</title></circle>
         <text x="80" y="80" text-anchor="middle" class="th-pie-num">{{ centerNumber }}</text>
         <text x="80" y="97" text-anchor="middle" class="th-pie-lbl">{{ centerLabel }}</text>
+        <text x="80" y="111" text-anchor="middle" class="th-pie-all" *ngIf="pieSelected && !pieHover">show all</text>
       </svg>
       <ul class="th-pie-legend">
         <li *ngFor="let s of legendSlices; trackBy: trackSlice" [class.zero]="!s.count" [class.dim]="isDim(s.key)" [class.active]="pieSelected === s.key"

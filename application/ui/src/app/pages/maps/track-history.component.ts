@@ -414,6 +414,12 @@ tr:nth-child(even) td{background:#f7f7f7}
     if (this.pieSelected && !this.pieCounts[this.pieSelected]) this.pieSelected = null;
   }
 
+  // Click in the centre of the ring: back to all groups (same as "Clear" in the list header)
+  clearPieSelection(): void {
+    this.pieSelected = null;
+    this.pieHover = null;
+  }
+
   selectSlice(key: string): void {
     if (!this.pieCounts[key]) return;
     this.pieSelected = this.pieSelected === key ? null : key;
