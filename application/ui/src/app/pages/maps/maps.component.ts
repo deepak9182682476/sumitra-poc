@@ -3089,12 +3089,17 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
           this.toastr.warning("LRF: " + this.lrfText(this.lrfLast), "", { timeOut: 3000 });
           return;
         }
-        this.showLrfMsg(this.apiErrorText(err, "Camera server", server_info.CAMERA_API));
+        // this.showLrfMsg(this.apiErrorText(err, "Camera server", server_info.CAMERA_API));   (earlier: long text with the URL)
+        // short text in the row; the full text (with the address) in its tooltip
+        this.lrfMsgFull = this.apiErrorText(err, "Camera server", server_info.CAMERA_API);
+        this.showLrfMsg(err && err.status > 0 ? "Camera server error " + err.status : "Camera not reachable");
       }
     );
   }
 
+  lrfMsgFull = "";   // tooltip for lrfMsg
   private showLrfMsg(text: string) {
+    if (text.indexOf("Camera") !== 0) this.lrfMsgFull = "";
     this.lrfMsg = text;
     if (this.lrfMsgTimer) clearTimeout(this.lrfMsgTimer);
     this.lrfMsgTimer = setTimeout(() => (this.lrfMsg = ""), 6000);
@@ -3117,6 +3122,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     return r.reason || r.message || String(r.status || "");
   }
   get lrfTitle(): string {
+    if (this.lrfMsg && this.lrfMsgFull) return this.lrfMsgFull;
     const r = this.lrfLast;
     if (!r) return "No LRF fire yet";
     const when = r.measured_at || r.fired_at;

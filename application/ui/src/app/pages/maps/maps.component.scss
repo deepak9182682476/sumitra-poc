@@ -2417,6 +2417,7 @@ app-sidebar ng-scrollbar {
 }
 /* LRF: Fire button + last value */
 .lrf-row {
+  flex-shrink: 0;
   .lrf-fire i { margin-right: 3px; }
   .lrf-fire:disabled { opacity: 0.5; cursor: not-allowed; }
   .lrf-val {
@@ -2436,6 +2437,7 @@ app-sidebar ng-scrollbar {
 .video-sec:fullscreen .lrf-row {
   flex-wrap: wrap;
   height: auto !important;
+  flex-shrink: 0;            /* the full-screen column may not squeeze this row (the value would run over Auto acq.) */
   row-gap: 6px;
   .lrf-fire { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; }
   .lrf-fire i { margin: 0; }
