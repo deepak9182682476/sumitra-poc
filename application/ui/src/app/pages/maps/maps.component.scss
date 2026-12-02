@@ -2451,4 +2451,4 @@ app-sidebar ng-scrollbar {
 }
 
 /* tracker buttons while their call is on its way (one click = one call) */
-.ptz-mini-btn:disabled, .fs-big-btn:disabled { opacity: 0.5; cursor: wait; }
+.ptz-mini-btn:disabled, .fs-big-btn:disabled, .uav-btn:disabled { opacity: 0.5; cursor: wait; }

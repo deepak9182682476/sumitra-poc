@@ -3229,9 +3229,21 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.toastr.error(this.apiErrorText(err, "Drone server", (server_info as any).DRONE_API));
   }
   // onOk (optional): run when the drone server accepted the command
-  private droneCall(obs: any, okMsg: string, onOk?: () => void) {
+  // One call per click (2 Dec 2026): with a key, a second click while the first call is on its way, or within 1 s,
+  // is ignored. The panel greys those buttons (uavBusy[key]); RTL is never greyed (guide v3.5 §7.2: RTL always enabled),
+  // only a repeat inside that moment is dropped.
+  uavBusy: { [k: string]: boolean } = {};
+  private droneCall(obs: any, okMsg: string, onOk?: () => void, key?: string) {
+    if (key && this.uavBusy[key]) return;
+    let free = () => {};
+    if (key) {
+      this.uavBusy[key] = true;
+      const t0 = Date.now();
+      free = () => setTimeout(() => (this.uavBusy[key] = false), Math.max(0, 1000 - (Date.now() - t0)));
+    }
     obs.subscribe(
       (res: any) => {
+        free();
         if (res && res.status === "error") { this.toastr.error(res.message || "Drone server returned an error"); return; }
         // /fly_track: accepted, but no fresh radar position yet -> the drone leaves when the next radar packet arrives
         if (res && res.immediate_send === false) {
@@ -3242,7 +3254,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
         this.droneOk(okMsg);
         if (onOk) onOk();
       },
-      (err: any) => this.droneFail(err)
+      (err: any) => { free(); this.droneFail(err); }
     );
   }
 
@@ -3261,7 +3273,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       this.setUavMission(this.missionForTrack(id));
       return;
     }
-    this.droneCall(this.dataService.droneFlyTrack(id), "Drone pursuing track " + id, () => this.setUavMission(this.missionForTrack(id)));
+    this.droneCall(this.dataService.droneFlyTrack(id), "Drone pursuing track " + id, () => this.setUavMission(this.missionForTrack(id)), "pursue");
   }
 
   // ---- Which alarm / track the UAV was sent to: label on the UAV window + highlighted alarm card ----
@@ -3289,7 +3301,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       console.log("DEMO: flying to " + lat.toFixed(5) + ", " + lon.toFixed(5));
       return;
     }
-    this.droneCall(this.dataService.droneFlyTo(lat, lon, isNaN(alt) ? undefined : alt), "Drone flying to " + lat.toFixed(5) + ", " + lon.toFixed(5));
+    this.droneCall(this.dataService.droneFlyTo(lat, lon, isNaN(alt) ? undefined : alt), "Drone flying to " + lat.toFixed(5) + ", " + lon.toFixed(5), undefined, "flyto");
   }
 
   // 3. Set mission altitude (POST /set_altitude, 0-5000 m)
@@ -3298,7 +3310,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     const alt = Number(this.uavCtl.setAlt);
     if (isNaN(alt) || alt < 0 || alt > 5000) { this.toastr.warning("Altitude must be 0 - 5000 m."); return; }
     if (this.droneDemo) { this.demoDroneAlt = alt; console.log("DEMO: altitude set to " + alt + " m"); return; }
-    this.droneCall(this.dataService.droneSetAltitude(alt), "Altitude set to " + alt + " m");
+    this.droneCall(this.dataService.droneSetAltitude(alt), "Altitude set to " + alt + " m", undefined, "altitude");
   }
 
   // The radar re-used a track id for a new target. The old alarm stays (as "<id>@<start time>") in the list;
@@ -3343,17 +3355,19 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       console.log("DEMO: no position for track " + id + " - start a target in Manual Input.");
       return;
     }
-    this.droneCall(this.dataService.droneFlyTrack(id), "UAV assigned - pursuing track " + id, () => this.setUavMission(mission));
+    // same key as the Pursue button: the alarm card and the panel cannot send it twice in a row
+    this.droneCall(this.dataService.droneFlyTrack(id), "UAV assigned - pursuing track " + id, () => this.setUavMission(mission), "pursue");
   }
 
   // 4. Return to launch (POST /rtl)
   uavRtl() {
     if (this.droneDemo) { this.stopDemoPursuit(); this.returnSimUavHome(); console.log("DEMO: returning to launch"); this.setUavMission(null); return; }
+    // key "rtl": a double click inside 1 s is sent once; the RTL button itself is never greyed
     this.droneCall(this.dataService.droneRtl(), "Drone returning to launch", () => {
       this.setUavMission(null);
       this.uavTrackingActive = false;   // RTL stops visual tracking first (integrator spec 3)
       this.lastUavTarget = null;
-    });
+    }, "rtl");
   }
 
   // ---------- Detection mode: on / off switch, only the operator turns it off ----------
@@ -3600,7 +3614,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.droneDemo) { this.stopDemoPursuit(); this.stopSimUav(); console.log("DEMO: stopped, holding position"); return; }
     this.droneCall(this.dataService.droneStopTracking(), "Tracking stopped - drone holding position", () => {
       if (this.uavMission && this.uavMission.mode !== "visual") this.setUavMission(null);   // no longer flying to that alarm
-    });
+    }, "stop");
   }
 
   // ---------- SDE ICD target tracking state (from the backend: TRACK_STATUS_ACK / DETECTION_STATUS_ACK) ----------
@@ -3658,11 +3672,12 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   uavStopTargetTracking() {
     if (this.droneDemo) { this.uavTrackingActive = false; this.lastUavTarget = null; console.log("DEMO: target tracking stopped"); return; }
     // drone_api: POST /visual_track/stop -> the drone loiters where it is (no RTL, no radar pursuit)
+    if (this.uavBusy.vstop) return;   // a second click while the first stop is on its way
     this.droneCall(this.dataService.uavStopTargetTracking(), "Visual tracking stopped - drone holding position", () => {
       this.uavTrackingActive = false;
       this.uavAutoMode = this.uavIcdMode ? this.uavAutoMode : "IDLE";
       this.lastUavTarget = null;
-    });
+    }, "vstop");
     if (this.uavIcdMode) { this.uavTrackingActive = false; this.lastUavTarget = null; }
   }
 
@@ -5251,10 +5266,11 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       let body = {
         track_id: trackNo
       };
-      this.dataService.startContinuousTrack(body).subscribe(
-        (res: any) => this.camOk("Tracking started for track " + body.track_id, res),
-        (err) => this.camFail(err)
-      );
+      // this.dataService.startContinuousTrack(body).subscribe(   (earlier: no guard against a double click)
+      //   (res: any) => this.camOk("Tracking started for track " + body.track_id, res),
+      //   (err) => this.camFail(err)
+      // );
+      this.camOnce("start", this.dataService.startContinuousTrack(body), "Tracking started for track " + body.track_id);
 
       // this.activeSlewAlarm.acknowledged_cleared = 9; // Slew TI Started
       // this.alarmService.acknowledgeClearAlarms(this.activeSlewAlarm).subscribe(
@@ -5275,10 +5291,11 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!this.needSlewAlarm("Stop Tracking")) return;
     if (this.camDemo("TRACKING STOPPED", "Tracking stopped")) return;
     if (this.activeSlewAlarm) {
-      this.dataService.stopContinuousTrack().subscribe(
-        (res: any) => this.camOk("Tracking stopped", res),
-        (err) => this.camFail(err)
-      );
+      // this.dataService.stopContinuousTrack().subscribe(   (earlier: no guard against a double click)
+      //   (res: any) => this.camOk("Tracking stopped", res),
+      //   (err) => this.camFail(err)
+      // );
+      this.camOnce("stop", this.dataService.stopContinuousTrack(), "Tracking stopped");
 
       // this.activeSlewAlarm.acknowledged_cleared = 10; // Slew TI Stopped
       // this.alarmService.acknowledgeClearAlarms(this.activeSlewAlarm).subscribe(
@@ -5298,10 +5315,11 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   returnHome(type): void {
     if (this.camDemo("RETURNING HOME", "Camera returning home")) return;
     {
-      this.dataService.returnCameraHome().subscribe(
-        (res: any) => this.camOk("Camera returning home", res),
-        (err) => this.camFail(err)
-      );
+      // this.dataService.returnCameraHome().subscribe(   (earlier: no guard against a double click)
+      //   (res: any) => this.camOk("Camera returning home", res),
+      //   (err) => this.camFail(err)
+      // );
+      this.camOnce("home", this.dataService.returnCameraHome(), "Camera returning home");
 
       // this.activeSlewAlarm.acknowledged_cleared = 10; // Slew TI Stopped
       // this.alarmService.acknowledgeClearAlarms(this.activeSlewAlarm).subscribe(

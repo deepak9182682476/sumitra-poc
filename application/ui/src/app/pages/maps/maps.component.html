@@ -206,9 +206,9 @@
                             <!-- full screen only: large tracking buttons (same actions as the header icons) -->
                             <div class="ptz-fs-label fs-only">Tracking</div>
                             <div class="fs-big-row fs-only">
-                              <button type="button" class="fs-big-btn go" (click)="startTrack('ti')" title="Start tracking"><i class="fa fa-play" aria-hidden="true"></i><span>Start</span></button>
-                              <button type="button" class="fs-big-btn" (click)="stopTrack('ti')" title="Stop tracking"><i class="fa fa-stop" aria-hidden="true"></i><span>Stop</span></button>
-                              <button type="button" class="fs-big-btn" (click)="returnHome('ti')" title="Return home"><i class="fa fa-home" aria-hidden="true"></i><span>Home</span></button>
+                              <button type="button" class="fs-big-btn go" (click)="startTrack('ti')" [disabled]="camBusy.start" title="Start tracking"><i class="fa fa-play" aria-hidden="true"></i><span>Start</span></button>
+                              <button type="button" class="fs-big-btn" (click)="stopTrack('ti')" [disabled]="camBusy.stop" title="Stop tracking"><i class="fa fa-stop" aria-hidden="true"></i><span>Stop</span></button>
+                              <button type="button" class="fs-big-btn" (click)="returnHome('ti')" [disabled]="camBusy.home" title="Return home"><i class="fa fa-home" aria-hidden="true"></i><span>Home</span></button>
                             </div>
                             <div class="fs-big-row two fs-only">
                               <button type="button" class="fs-big-btn" (click)="manualTrack('ti')" [disabled]="camBusy.manual_lock" title="Manual lock"><i class="fa fa-bullseye" aria-hidden="true"></i><span>Manual lock</span></button>
@@ -368,15 +368,15 @@
                               <button type="button" class="fs-big-btn" [class.picking]="uavPickMode" (click)="toggleUavPickMode()" [title]="uavPickMode ? 'Click a point on the video, or click here to cancel' : 'Click, then click a point on the video'">
                                 <i class="fa fa-bullseye" aria-hidden="true"></i><span>{{ uavPickMode ? 'Click video' : 'Track point' }}</span>
                               </button>
-                              <button type="button" class="fs-big-btn" [class.on]="uavTrackLock" (click)="uavStopTargetTracking()" title="Stop visual tracking">
+                              <button type="button" class="fs-big-btn" [class.on]="uavTrackLock" (click)="uavStopTargetTracking()" [disabled]="uavBusy.vstop" title="Stop visual tracking">
                                 <i class="fa fa-ban" aria-hidden="true"></i><span>Stop track</span>
                               </button>
                             </div>
                             <div class="uav-fs-label">Mission</div>
                             <!-- Chase / stop / return. Pursue chases the alarm selected with the camera icon on its alarm card. -->
                             <div class="uav-row">
-                              <button class="uav-btn go wide" [class.locked-btn]="uavTrackLock" (click)="uavPursue()" title="Follow the radar track of the alarm selected with the camera icon on its alarm card (POST /fly_track)"><i class="fa fa-crosshairs"></i> Follow track</button>
-                              <button class="uav-btn wide" [class.locked-btn]="uavTrackLock" (click)="uavStopTracking()" [title]="uavTrackLock ? 'Visual tracking is on: use Stop visual tracking' : 'Stop following - hover where it is (POST /stop_tracking)'"><i class="fa fa-pause"></i> Hover</button>
+                              <button class="uav-btn go wide" [class.locked-btn]="uavTrackLock" (click)="uavPursue()" [disabled]="uavBusy.pursue" title="Follow the radar track of the alarm selected with the camera icon on its alarm card (POST /fly_track)"><i class="fa fa-crosshairs"></i> Follow track</button>
+                              <button class="uav-btn wide" [class.locked-btn]="uavTrackLock" (click)="uavStopTracking()" [disabled]="uavBusy.stop" [title]="uavTrackLock ? 'Visual tracking is on: use Stop visual tracking' : 'Stop following - hover where it is (POST /stop_tracking)'"><i class="fa fa-pause"></i> Hover</button>
                               <button class="uav-btn warn wide" (click)="uavRtl()" title="Return To Launch - fly back home"><i class="fa fa-home"></i> RTL</button>
                             </div>
                             <div class="uav-target" [class.none]="pursueTarget === null">
@@ -390,14 +390,14 @@
                               <input type="number" step="0.0001" [(ngModel)]="uavCtl.lat" placeholder="Lat" title="Latitude" />
                               <input type="number" step="0.0001" [(ngModel)]="uavCtl.lon" placeholder="Lon" title="Longitude" />
                               <input type="number" [(ngModel)]="uavCtl.alt" placeholder="Alt m" title="Altitude (m, optional)" class="short" />
-                              <button class="uav-btn go" [class.locked-btn]="uavTrackLock" (click)="uavFlyTo()" title="Fly to this latitude / longitude and hover there">Fly To</button>
+                              <button class="uav-btn go" [class.locked-btn]="uavTrackLock" (click)="uavFlyTo()" [disabled]="uavBusy.flyto" title="Fly to this latitude / longitude and hover there">Fly To</button>
                             </div>
 
                             <div class="uav-row uav-alt-row">
                               <span class="uav-label">Altitude</span>
                               <input type="range" min="0" max="1000" step="10" [(ngModel)]="uavCtl.setAlt" />
                               <input type="number" min="0" max="5000" [(ngModel)]="uavCtl.setAlt" class="short" />
-                              <button class="uav-btn" [class.locked-btn]="uavTrackLock" (click)="uavSetAltitude()" title="Change the flying height (0-5000 m)">Set</button>
+                              <button class="uav-btn" [class.locked-btn]="uavTrackLock" (click)="uavSetAltitude()" [disabled]="uavBusy.altitude" title="Change the flying height (0-5000 m)">Set</button>
                             </div>
 
                             <!-- Remote-style pads: drone camera on the left, drone flight on the right -->

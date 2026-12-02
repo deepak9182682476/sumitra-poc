@@ -378,7 +378,14 @@ export class SidebarComponent implements OnInit, OnDestroy, DoCheck {
   }
 
   // Update Alarm Status
+  // One request per click (2 Dec 2026): a double click on ✓ / ✗ saved two acknowledge / clear rows in the database.
+  // (The [disabled] on the icons does nothing on an <i>, so the guard is here.)
+  private ackBusy = new Set<string>();
+
   acknowledgeClearAlarm(param, isAcknowledged, index): void {
+    const busyKey = String(param && param.alarm_id) + (isAcknowledged ? ":ack" : ":clear");
+    if (this.ackBusy.has(busyKey)) return;
+    this.ackBusy.add(busyKey);
     param.acknowledged_cleared = isAcknowledged ? 1 : 2;
     const alarmId = param.alarm_id;
     const alarmIndex = this.alarmIndexes.findIndex(
@@ -397,6 +404,7 @@ export class SidebarComponent implements OnInit, OnDestroy, DoCheck {
       (res) => {
         // console.log("res --- ",res)
         this.isLoading = null;
+        this.ackBusy.delete(busyKey);
         if (!res.error) {
           const alarms = param;
           this.alarmActions.record(alarmId, isAcknowledged ? "ack" : "reject", param.id);
@@ -436,11 +444,16 @@ export class SidebarComponent implements OnInit, OnDestroy, DoCheck {
       (err) => {
         console.log("err --- ", err);
         this.isLoading = null;
+        this.ackBusy.delete(busyKey);
       }
     );
   }
 
+  private clearAllBusy = false;
+
   clearAll(type) {
+    // one Clear All at a time: a double click sent a second, empty request
+    if (this.clearAllBusy) return;
     let removedAlarmsData = [];
     let clearedAlarms;
     if (type === "ea") {
@@ -474,6 +487,8 @@ export class SidebarComponent implements OnInit, OnDestroy, DoCheck {
     });
 
     // send the cleared alarms to the server
+    if (!clearedAlarms || !clearedAlarms.length) return;   // nothing in the list: nothing to send
+    this.clearAllBusy = true;
     this.alarmService
       .acknowledgeClearAlarms({
         cleared_alarms: clearedAlarms,
@@ -482,9 +497,11 @@ export class SidebarComponent implements OnInit, OnDestroy, DoCheck {
       .subscribe(
         (res) => {
           // console.log("--- res --- ", res);
+          this.clearAllBusy = false;
         },
         (err) => {
           console.log("--- err --- ", err);
+          this.clearAllBusy = false;
         }
       );
   }
