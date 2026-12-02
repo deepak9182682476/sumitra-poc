@@ -2399,6 +2399,7 @@ app-sidebar ng-scrollbar {
   white-space: nowrap;
   b { color: #e6edf3; font-weight: 600; }
   b.limit { color: #ff3b30; }
+  .sent { color: #6b7782; }   /* angles are what was last sent, not read back */
 }
 .panel-header .fs-top { display: none; }
 /* full screen: title + icons on the first line, PAN / TILT (and TRACK) on a second line */
@@ -2418,9 +2419,14 @@ app-sidebar ng-scrollbar {
 /* LRF: Fire button + last value */
 .lrf-row {
   flex-shrink: 0;
-  .lrf-fire i { margin-right: 3px; }
+  /* .lrf-fire i { margin-right: 3px; }   (earlier: a long value squeezed the button and "Fire" dropped under the icon) */
+  /* the button keeps its size, icon and text on one line; the value takes the rest and is cut with "..." */
+  .lrf-fire { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .lrf-fire i { margin: 0; }
   .lrf-fire:disabled { opacity: 0.5; cursor: not-allowed; }
   .lrf-val {
+    flex: 1 1 auto;
+    min-width: 0;
     margin-left: 6px;
     font-size: 9px;
     color: #9aa7b3;

@@ -154,10 +154,10 @@
                             <span class="panel-title">Slew TI</span>
                             <!-- full screen only: camera position (and radar track) on a line under the title (same as in the PTZ CONTROLS bar) -->
                             <span class="fs-top-line">
-                            <span class="cam-pos-chip fs-top" *ngIf="camPosUp" [title]="camPosTitle">
-                              PAN <b>{{ camPanText }}</b>&nbsp; TILT <b [class.limit]="camTiltLimit">{{ camTiltText }}</b>
+                            <span class="uav-link down fs-top" *ngIf="camLinkDownBadge" [title]="camPosTitle">CAM LINK DOWN</span>
+                            <span class="cam-pos-chip fs-top" *ngIf="camPosShow" [title]="camPosTitle">
+                              PAN <b>{{ camPanText }}</b>&nbsp; TILT <b [class.limit]="camTiltLimit">{{ camTiltText }}</b><span class="sent" *ngIf="camPosSent"> (sent)</span>
                             </span>
-                            <span class="uav-link down fs-top" *ngIf="!camPosUp && camLink !== 'unknown'" [title]="camPosTitle">CAM LINK DOWN</span>
                             <span class="cam-track-chip fs-top" *ngIf="camLink === 'up' && camTrackingTrackId !== null" title="Camera is following this radar track (distance from the radar)">TRACK {{ camTrackingTrackId }}<ng-container *ngIf="camTrackDistText"> &middot; {{ camTrackDistText }}</ng-container></span>
                             </span>
                             <!-- full screen: these five are hidden here; the big Tracking buttons below do the same -->
@@ -185,10 +185,12 @@
                             <!-- <span class="uav-link" [ngClass]="camLink" [title]="camHealthTitle" *ngIf="camLink !== 'unknown'">{{ camLink === 'up' ? 'CAM LINK UP' : 'CAM LINK DOWN' }}</span>   (earlier) -->
                             <!-- Camera position where CAM LINK UP / DOWN was (integrator 2 Dec 2026, GET /health -> position):
                                  PAN / TILT while the camera reports its position, otherwise CAM LINK DOWN. Tilt red at a tilt limit. -->
-                            <span class="cam-pos-chip" *ngIf="camPosUp" [title]="camPosTitle">
-                              PAN <b>{{ camPanText }}</b>&nbsp; TILT <b [class.limit]="camTiltLimit">{{ camTiltText }}</b>
+                            <!-- Link rule corrected by the integrator (2 Dec 2026): readback "on" + reported_age_s <= 5 s = link up.
+                                 Angles always shown; grey (sent) when source is "commanded"; readback "off" = no badge. -->
+                            <span class="cam-pos-chip" *ngIf="camPosShow" [title]="camPosTitle">
+                              PAN <b>{{ camPanText }}</b>&nbsp; TILT <b [class.limit]="camTiltLimit">{{ camTiltText }}</b><span class="sent" *ngIf="camPosSent"> (sent)</span>
                             </span>
-                            <span class="uav-link down" *ngIf="!camPosUp && camLink !== 'unknown'" [title]="camPosTitle">CAM LINK DOWN</span>
+                            <span class="uav-link down" *ngIf="camLinkDownBadge" [title]="camPosTitle" [style.margin-left]="camPosShow ? '0' : null">CAM LINK DOWN</span>
                             <!-- S3: camera state from GET :8000/health (radar tracking track, visual lock) -->
                             <!-- <span ... *ngIf="camLink === 'up' && camTrackingTrackId !== null" ...>TRACKING {{ camTrackingTrackId }}</span>   (earlier) -->
                             <!-- Radar track only while radar tracking is on: "TRACK 91 · 2 203 m" (tracking.target.distance_m) -->
