@@ -2,7 +2,9 @@ import { Component, EventEmitter, HostListener, OnDestroy, OnInit, Output } from
 import { HttpClient } from "@angular/common/http";
 import { config } from "../../../config/config";
 import { isValidTrackId } from "../../shared/track-id";
-import * as XLSX from "xlsx";
+// import * as XLSX from "xlsx";   (earlier: plain SheetJS cannot write cell colours / bold)
+// xlsx-js-style = the same SheetJS API, plus cell styles (green bold header row in Excel exports)
+import * as XLSX from "xlsx-js-style";
 import { AlarmActionService, ActionCategory, AlarmActionSummary } from "../../services/alarm-action.service";
 
 // Track History dashboard: every radar track sighting saved by the backend (table track_points).
@@ -175,6 +177,80 @@ export class TrackHistoryComponent implements OnInit, OnDestroy {
     const rows = this.logVisible.map((r) =>
       [r.alarmNo, r.trackId, r.zone, t(r.raised), t(r.ack), r.responseSec, t(r.cleared), t(r.uav), t(r.home), r.status].map((v) => this.csvCell(v)).join(","));
     this.downloadBlob("alarm_log_" + this.stamp() + ".csv", new Blob([head.join(",") + "\n" + rows.join("\n")], { type: "text/csv;charset=utf-8" }));
+  }
+
+  // Name of the selected Alarm Log chip, for file names, sheet names and the PDF title
+  readonly logFilterNames = { all: "All", ack: "Acknowledged", cleared: "Cleared", pending: "Not acknowledged" };
+
+  // Export menu while the Alarm Log is open: only the rows of the selected chip
+  // (All = every alarm, Acknowledged = acknowledged only, Cleared = cleared only, Not acknowledged = pending only).
+  exportLog(format: "csv" | "excel" | "pdf"): void {
+    const rowsIn = this.logVisible;
+    const filterName = this.logFilterNames[this.logFilter] || "All";
+    const fileBase = "alarm_log_" + filterName.toLowerCase().replace(/ /g, "_") + "_" + this.stamp();
+    const t = (ms: number) => (ms ? new Date(ms).toLocaleString() : "");
+    const head = ["Alarm", "Track ID", "Zone", "Raised", "Acknowledged", "Response (s)", "Cleared", "UAV sent", "Return Home", "Status"];
+    const data = rowsIn.map((r) => [
+      r.alarmNo != null ? "Alarm - " + r.alarmNo : "", r.trackId != null ? r.trackId : "", r.zone ? "zone-" + r.zone : "",
+      t(r.raised), t(r.ack), r.responseSec != null ? r.responseSec : "", t(r.cleared), t(r.uav), t(r.home), r.status || "",
+    ]);
+
+    if (format === "csv") {
+      const rows = data.map((row) => row.map((v) => this.csvCell(v)).join(","));
+      this.downloadBlob(fileBase + ".csv", new Blob([head.join(",") + "\n" + rows.join("\n")], { type: "text/csv;charset=utf-8" }));
+
+    } else if (format === "excel") {
+      const ws = XLSX.utils.aoa_to_sheet([head, ...data]);
+      ws["!cols"] = head.map((h, i) => ({ wch: Math.max(h.length, ...data.slice(0, 50).map((r) => String(r[i] || "").length)) + 2 }));
+      this.styleHeader(ws, head.length);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, ("Alarm Log - " + filterName).slice(0, 31));
+      const buf = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+      this.downloadBlob(fileBase + ".xlsx", new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+
+    } else if (format === "pdf") {
+      const esc = (v: any) => String(v === null || v === undefined ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+      const rows = data.map((row) => "<tr>" + row.map((v) => "<td>" + esc(v) + "</td>").join("") + "</tr>").join("");
+      const html = `<!DOCTYPE html><html><head><title>Alarm Log - ${filterName} - SUMITRA</title>
+<style>
+body{font-family:Arial,sans-serif;margin:20px;color:#222}
+h2{margin:0 0 4px;font-size:18px}
+.sub{color:#666;font-size:12px;margin-bottom:12px}
+table{width:100%;border-collapse:collapse;font-size:11px}
+th{background:#c6efce;color:#000;font-weight:bold;padding:6px 8px;text-align:left;border:1px solid #9bc59f}
+td{padding:5px 8px;border-bottom:1px solid #ddd}
+tr:nth-child(even) td{background:#f7f7f7}
+.footer{margin-top:14px;font-size:10px;color:#888}
+</style></head><body>
+<h2>SUMITRA - Alarm Log (${filterName})</h2>
+<div class="sub">Generated: ${new Date().toLocaleString()} &nbsp;|&nbsp; Range: ${esc(this.pieRangeText)} &nbsp;|&nbsp; Alarms: ${rowsIn.length}</div>
+<table><thead><tr>${head.map((h) => "<th>" + h + "</th>").join("")}</tr></thead><tbody>${rows}</tbody></table>
+<div class="footer">SUMITRA Border Security System</div>
+</body></html>`;
+      const w = window.open("", "_blank", "width=1000,height=700");
+      if (w) {
+        w.document.write(html);
+        w.document.close();
+        setTimeout(() => { w.print(); }, 400);
+      }
+    }
+  }
+
+  // Excel header row: light green fill, bold black text, thin border (every Excel export on this screen)
+  private styleHeader(ws: any, cols: number): void {
+    for (let c = 0; c < cols; c++) {
+      const cell = ws[XLSX.utils.encode_cell({ r: 0, c })];
+      if (!cell) continue;
+      cell.s = {
+        fill: { patternType: "solid", fgColor: { rgb: "C6EFCE" } },
+        font: { bold: true, color: { rgb: "000000" } },
+        alignment: { vertical: "center" },
+        border: {
+          top: { style: "thin", color: { rgb: "7FB383" } }, bottom: { style: "thin", color: { rgb: "7FB383" } },
+          left: { style: "thin", color: { rgb: "7FB383" } }, right: { style: "thin", color: { rgb: "7FB383" } },
+        },
+      };
+    }
   }
 
   // ---------- Alarm action pie chart (recorded in this browser only) ----------
@@ -466,6 +542,8 @@ export class TrackHistoryComponent implements OnInit, OnDestroy {
   // ---------- export ----------
   doExport(format: "csv" | "excel" | "pdf") {
     this.exportMenuOpen = false;
+    // Alarm Log open: export exactly the rows of the selected chip (All / Acknowledged / Cleared / Not acknowledged)
+    if (this.logOpen) { this.exportLog(format); return; }
     if (format === "csv") this.exportCsv();
     else if (format === "excel") this.exportExcel();
     else if (format === "pdf") this.exportPdf();
@@ -484,6 +562,7 @@ export class TrackHistoryComponent implements OnInit, OnDestroy {
     const ws = XLSX.utils.aoa_to_sheet([head, ...data]);
     // Auto column widths
     ws["!cols"] = head.map((h, i) => ({ wch: Math.max(h.length, ...data.map((r) => String(r[i] || "").length).slice(0, 20)) + 2 }));
+    this.styleHeader(ws, head.length);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Track History");
     const buf = XLSX.write(wb, { bookType: "xlsx", type: "array" });
@@ -556,6 +635,7 @@ tr:nth-child(even) td{background:#f7f7f7}
         const data = pts.map((p) => head.map((k) => p[k] !== null && p[k] !== undefined ? p[k] : ""));
         const ws = XLSX.utils.aoa_to_sheet([headLabels, ...data]);
         ws["!cols"] = headLabels.map((h, i) => ({ wch: Math.max(h.length, ...data.slice(0, 20).map((r) => String(r[i] || "").length)) + 2 }));
+        this.styleHeader(ws, headLabels.length);
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, "Track " + t.track_id);
         const buf = XLSX.write(wb, { bookType: "xlsx", type: "array" });

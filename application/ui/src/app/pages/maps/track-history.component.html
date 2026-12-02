@@ -40,11 +40,15 @@
       <i class="fa fa-list-alt"></i> Alarm Log
     </button>
     <!-- Export dropdown: CSV, Excel, PDF -->
-    <div class="th-export-menu" *ngIf="tracks.length">
-      <button type="button" class="btn btn-secondary btn-sm" (click)="exportMenuOpen = !exportMenuOpen">
+    <!-- <div class="th-export-menu" *ngIf="tracks.length">   (earlier: always exported the track list) -->
+    <!-- Alarm Log open: exports the rows of the selected chip (All / Acknowledged / Cleared / Not acknowledged) -->
+    <div class="th-export-menu" *ngIf="logOpen ? logVisible.length : tracks.length">
+      <button type="button" class="btn btn-secondary btn-sm" (click)="exportMenuOpen = !exportMenuOpen"
+        [title]="logOpen ? 'Download the Alarm Log: ' + logFilterNames[logFilter] + ' (' + logVisible.length + ')' : 'Download the track list'">
         Export <i class="fa fa-caret-down"></i>
       </button>
       <div class="th-export-drop" *ngIf="exportMenuOpen">
+        <div class="th-export-what" *ngIf="logOpen">Alarm Log: {{ logFilterNames[logFilter] }} ({{ logVisible.length }})</div>
         <div (click)="doExport('csv')"><i class="fa fa-file-text-o"></i> CSV</div>
         <div (click)="doExport('excel')"><i class="fa fa-file-excel-o"></i> Excel</div>
         <div (click)="doExport('pdf')"><i class="fa fa-file-pdf-o"></i> PDF</div>

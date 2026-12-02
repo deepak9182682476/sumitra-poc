@@ -98,6 +98,14 @@
     i { width: 18px; text-align: center; margin-right: 6px; }
     &:hover { background: var(--bg3); }
   }
+  // "Alarm Log: Cleared (514)" line at the top of the menu: tells what will be downloaded, not clickable
+  div.th-export-what {
+    cursor: default;
+    font-size: 11px;
+    opacity: 0.75;
+    border-bottom: 1px solid var(--border-color);
+    &:hover { background: transparent; }
+  }
 }
 
 .th-error { padding: 6px 12px; color: #dc3545; }
