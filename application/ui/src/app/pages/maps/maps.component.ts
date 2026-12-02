@@ -2969,7 +2969,10 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   private camHealthTimer: any = null;
   private startCamHealth() {
     if (this.camHealthTimer) return;
-    this.camHealthTimer = setInterval(() => this.pollCamHealth(), 5000);
+    // this.camHealthTimer = setInterval(() => this.pollCamHealth(), 5000);   (earlier)
+    // Every 1 s (integrator suggestion 2 Dec 2026): the PAN / TILT chip in the PTZ header follows the camera.
+    // pollCamHealth() does nothing while the Slew TI window is closed, so no calls then.
+    this.camHealthTimer = setInterval(() => this.pollCamHealth(), 1000);
   }
   private stopCamHealth() {
     if (this.camHealthTimer) clearInterval(this.camHealthTimer);
@@ -2977,11 +2980,150 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
   pollCamHealth() {
     if (!this.enableVideo || this.useDemoFeed("slew")) { this.camLink = "unknown"; return; }
+    if (this.camHealthBusy) return;   // 1 s polling: never two reads at once on a slow link
+    this.camHealthBusy = true;
     this.dataService.cameraHealth().subscribe(
-      (h: any) => { this.camHealth = h; this.camLink = "up"; this.camControl = h && h.control ? h.control : this.camControl;
-                    this.noticeAutoStop("cam", "Camera", h && h.tracking && h.tracking.last_auto_stop); },
-      () => { this.camHealth = null; this.camLink = "down"; }
+      (h: any) => { this.camHealthBusy = false;
+                    this.camHealth = h; this.camLink = "up"; this.camControl = h && h.control ? h.control : this.camControl;
+                    this.noticeAutoStop("cam", "Camera", h && h.tracking && h.tracking.last_auto_stop);
+                    this.applyLrfHealth(h); },
+      () => { this.camHealthBusy = false; this.camHealth = null; this.camLink = "down"; }
     );
+  }
+  private camHealthBusy = false;
+
+  // ---- Camera position chip in the PTZ CONTROLS header and at the top of full screen (GET /health -> position) ----
+  // Shown as PAN / TILT when position.source is "reported" (read back from the camera); otherwise CAM LINK DOWN.
+  // Values are shown as the API gives them; nothing is calculated here.
+  get camPos(): any {
+    const p = this.camHealth && this.camHealth.position;
+    return p && typeof p === "object" ? p : null;
+  }
+  get camPosUp(): boolean {
+    return this.camLink === "up" && !!this.camPos && this.camPos.source === "reported";
+  }
+  get camPanText(): string {
+    const v = this.camPos ? this.camPos.pan_deg : null;
+    return typeof v === "number" ? v.toFixed(1) + "°" : "--";
+  }
+  get camTiltText(): string {
+    const v = this.camPos ? this.camPos.tilt_deg : null;
+    if (typeof v !== "number") return "--";
+    return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1) + "°";
+  }
+  get camTiltLimit(): string {
+    const l = this.camPos && this.camPos.tilt_at_limit;
+    return l === "min" || l === "max" ? l : null;
+  }
+  get camPosTitle(): string {
+    if (this.camLink !== "up") return "Camera server not reachable (" + server_info.CAMERA_API + ")";
+    const p = this.camPos;
+    if (!p) return "Integrator answers, but sends no camera position";
+    if (p.source !== "reported") {
+      return "Integrator answers, but the camera itself is not reporting its position (source: " + (p.source || "unknown") + ")";
+    }
+    const r = Array.isArray(p.tilt_range) ? " | tilt range " + p.tilt_range[0] + "° to " + p.tilt_range[1] + "°" : "";
+    const age = typeof p.reported_age_s === "number" ? " | read " + p.reported_age_s.toFixed(1) + " s ago" : "";
+    const lim = this.camTiltLimit ? " | TILT AT " + this.camTiltLimit.toUpperCase() + " LIMIT" : "";
+    return "Camera position from the camera" + age + r + lim;
+  }
+
+  // ---- Radar track the camera follows: "Track 91 · 2 203 m" (GET /health -> tracking.target.distance_m) ----
+  get camTrackDistText(): string {
+    const t = this.camHealth && this.camHealth.tracking && this.camHealth.tracking.target;
+    const d = t && typeof t.distance_m === "number" ? t.distance_m : null;
+    return d === null ? "" : this.metres(d);
+  }
+  // 2203 -> "2 203 m" (thin-space thousands, as in the integrator's examples)
+  metres(v: number): string {
+    return String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " m";
+  }
+
+  // ---- Laser rangefinder (guide v3.5 §4.12): one click = one fire; last result also from /health -> lrf.last_fire ----
+  lrfBusy = false;
+  lrfFireEnabled = true;          // /health -> lrf.fire_enabled (false or a 403: button greyed)
+  lrfLast: any = null;            // last result (our own fire, or from /health: another operator's fire too)
+  lrfMsg = "";                    // short error text for the row (429 wait, 504, ...)
+  lrfTarget: { lat: number; lon: number } = null;   // kept for the map later (valid fires only)
+  private lrfMsgTimer: any = null;
+
+  private applyLrfHealth(h: any) {
+    const l = h && h.lrf;
+    if (!l || typeof l !== "object") return;
+    if (typeof l.fire_enabled === "boolean") this.lrfFireEnabled = l.fire_enabled;
+    const lf = l.last_fire;
+    if (lf && typeof lf === "object" && !this.lrfBusy) {
+      const at = (x: any) => (x && (x.fired_at || x.measured_at)) || 0;
+      if (!this.lrfLast || at(lf) >= at(this.lrfLast)) this.setLrfResult(lf);
+    }
+  }
+
+  private setLrfResult(r: any) {
+    this.lrfLast = r;
+    if (r && r.valid && r.target && typeof r.target.lat === "number" && typeof r.target.lon === "number") {
+      this.lrfTarget = { lat: r.target.lat, lon: r.target.lon };
+    }
+  }
+
+  fireLrf(): void {
+    if (this.lrfBusy || !this.lrfFireEnabled) return;
+    this.lrfBusy = true;
+    this.lrfMsg = "";
+    this.dataService.cameraLrfFire().subscribe(
+      (res: any) => {
+        this.lrfBusy = false;
+        this.setLrfResult(res);
+        const text = this.lrfText(res);
+        if (res && res.valid) this.toastr.success("LRF: " + text, "", { timeOut: 3000 });
+        else this.toastr.warning("LRF: " + text, "", { timeOut: 3000 });
+      },
+      (err: any) => {
+        this.lrfBusy = false;
+        const b = (err && err.error) || {};
+        const st = err && err.status;
+        if (st === 403) { this.lrfFireEnabled = false; this.showLrfMsg("LRF fire off"); return; }
+        if (st === 429) { this.showLrfMsg("Wait " + (b.retry_after_s != null ? b.retry_after_s : 2) + " s"); return; }
+        if (st === 502 || st === 504) {
+          // a checked, invalid result: also kept as the last result (as /health -> lrf.last_fire will show)
+          this.setLrfResult(Object.assign({ valid: false }, b, { status: b.status || (st === 504 ? "no_reply" : "rejected") }));
+          this.toastr.warning("LRF: " + this.lrfText(this.lrfLast), "", { timeOut: 3000 });
+          return;
+        }
+        this.showLrfMsg(this.apiErrorText(err, "Camera server", server_info.CAMERA_API));
+      }
+    );
+  }
+
+  private showLrfMsg(text: string) {
+    this.lrfMsg = text;
+    if (this.lrfMsgTimer) clearTimeout(this.lrfMsgTimer);
+    this.lrfMsgTimer = setTimeout(() => (this.lrfMsg = ""), 6000);
+  }
+
+  // What the row shows for a result (the API's own checked values; nothing worked out here)
+  lrfText(r: any): string {
+    if (!r) return "";
+    if (r.valid && typeof r.range_m === "number") {
+      let s = this.metres(r.range_m);
+      if (typeof r.radar_difference_m === "number" && typeof r.radar_distance_m === "number") {
+        const d = r.radar_difference_m;
+        s += " (radar " + this.metres(r.radar_distance_m) + ", " + (d > 0 ? "+" : d < 0 ? "−" : "±") + this.metres(Math.abs(d)) + ")";
+      }
+      return s;
+    }
+    if (r.status === "no_echo") return "No echo - re-aim and fire again";
+    if (r.status === "no_reply") return "Camera not answering";
+    if (r.status === "out_of_limits" || r.status === "rejected") return r.reason || r.message || r.status.replace(/_/g, " ");
+    return r.reason || r.message || String(r.status || "");
+  }
+  get lrfTitle(): string {
+    const r = this.lrfLast;
+    if (!r) return "No LRF fire yet";
+    const when = r.measured_at || r.fired_at;
+    let t = "Last LRF fire" + (when ? " at " + new Date(when * 1000).toLocaleTimeString() : "");
+    if (r.note) t += " | " + r.note;
+    if (r.valid && r.target) t += " | target " + r.target.lat + ", " + r.target.lon;
+    return t;
   }
   // The integrator stops camera tracking / UAV follow by itself when the radar track is lost (no report for 60 s)
   // or its number was re-used for another boat (Dec 2026). Tell the operator once per stop.

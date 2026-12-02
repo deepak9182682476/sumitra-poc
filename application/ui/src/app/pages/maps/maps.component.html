@@ -152,6 +152,14 @@
                               [style.height.px]="(isPtzExpanded ? 336 : 160) + slewTiHeightOffset">
                           <div class="panel-header">
                             <span class="panel-title">Slew TI</span>
+                            <!-- full screen only: camera position (and radar track) on a line under the title (same as in the PTZ CONTROLS bar) -->
+                            <span class="fs-top-line">
+                            <span class="cam-pos-chip fs-top" *ngIf="camPosUp" [title]="camPosTitle">
+                              PAN <b>{{ camPanText }}</b>&nbsp; TILT <b [class.limit]="camTiltLimit">{{ camTiltText }}</b>
+                            </span>
+                            <span class="uav-link down fs-top" *ngIf="!camPosUp && camLink !== 'unknown'" [title]="camPosTitle">CAM LINK DOWN</span>
+                            <span class="cam-track-chip fs-top" *ngIf="camLink === 'up' && camTrackingTrackId !== null" title="Camera is following this radar track (distance from the radar)">TRACK {{ camTrackingTrackId }}<ng-container *ngIf="camTrackDistText"> &middot; {{ camTrackDistText }}</ng-container></span>
+                            </span>
                             <!-- full screen: these five are hidden here; the big Tracking buttons below do the same -->
                             <span class="video-icons">
                               <span class="hdr-action"><i (click)="startTrack('ti');" class="fa fa-play" title="Start Tracking" aria-hidden="true"></i></span>
@@ -174,10 +182,19 @@
                           
                           <div class="ptz-toggle" (click)="toggleSlewSection()">
                             <span class="ptz-toggle-text">PTZ CONTROLS</span>
-                            <span class="uav-link" [ngClass]="camLink" [title]="camHealthTitle" *ngIf="camLink !== 'unknown'">{{ camLink === 'up' ? 'CAM LINK UP' : 'CAM LINK DOWN' }}</span>
+                            <!-- <span class="uav-link" [ngClass]="camLink" [title]="camHealthTitle" *ngIf="camLink !== 'unknown'">{{ camLink === 'up' ? 'CAM LINK UP' : 'CAM LINK DOWN' }}</span>   (earlier) -->
+                            <!-- Camera position where CAM LINK UP / DOWN was (integrator 2 Dec 2026, GET /health -> position):
+                                 PAN / TILT while the camera reports its position, otherwise CAM LINK DOWN. Tilt red at a tilt limit. -->
+                            <span class="cam-pos-chip" *ngIf="camPosUp" [title]="camPosTitle">
+                              PAN <b>{{ camPanText }}</b>&nbsp; TILT <b [class.limit]="camTiltLimit">{{ camTiltText }}</b>
+                            </span>
+                            <span class="uav-link down" *ngIf="!camPosUp && camLink !== 'unknown'" [title]="camPosTitle">CAM LINK DOWN</span>
                             <!-- S3: camera state from GET :8000/health (radar tracking track, visual lock) -->
-                            <span class="uav-link cam-state" style="margin-left:0;color:#ffb300" *ngIf="camLink === 'up' && camTrackingTrackId !== null" title="Camera is following this radar track">TRACKING {{ camTrackingTrackId }}</span>
-                            <span class="uav-link cam-state" style="margin-left:0;color:#ffb300" *ngIf="camLink === 'up' && camVisualLock" [title]="'Camera tracker: ' + camVisualLock + ' (Cancel lock before moving the camera by hand)'">LOCK</span>
+                            <!-- <span ... *ngIf="camLink === 'up' && camTrackingTrackId !== null" ...>TRACKING {{ camTrackingTrackId }}</span>   (earlier) -->
+                            <!-- Radar track only while radar tracking is on: "TRACK 91 · 2 203 m" (tracking.target.distance_m) -->
+                            <span class="uav-link cam-state" style="margin-left:0;color:#ffb300" *ngIf="camLink === 'up' && camTrackingTrackId !== null" title="Camera is following this radar track (distance from the radar)">TRACK {{ camTrackingTrackId }}<ng-container *ngIf="camTrackDistText"> &middot; {{ camTrackDistText }}</ng-container></span>
+                            <!-- LOCK -> LOCK ON (earlier text: LOCK) -->
+                            <span class="uav-link cam-state" style="margin-left:0;color:#ffb300" *ngIf="camLink === 'up' && camVisualLock" [title]="'Camera tracker: ' + camVisualLock + ' (Cancel lock before moving the camera by hand)'">LOCK ON</span>
                             <!-- who steers the camera now (GET /health and every /joystick answer: control) -->
                             <span class="uav-link cam-state" style="margin-left:0;color:#03a9f4" *ngIf="camLink === 'up' && camControl === 'manual'" title="Camera moved by the joystick">MANUAL</span>
                             <i class="fa" [ngClass]="isPtzExpanded ? 'fa-angle-up' : 'fa-angle-down'"></i>
@@ -200,7 +217,23 @@
                                  push further = faster; the integrator scales the speed with the zoom. Replaces the pan / tilt / zoom
                                  sliders and Submit below (kept as a comment). Collapsing or closing the panel stops the camera. -->
                             <app-camera-joystick [lens]="isThermalFeed ? 'ir' : 'eo'" [health]="camHealth"
-                                                 (controlChange)="camControl = $event" (trackingStopped)="pollCamHealth()"></app-camera-joystick>
+                                                 (controlChange)="camControl = $event" (trackingStopped)="pollCamHealth()"
+                                                 [lockOn]="!!camVisualLock"></app-camera-joystick>
+                            <!-- Laser rangefinder (guide v3.5 §4.12): one click = one fire; button off until the answer (1-2 s).
+                                 The last value also comes from /health -> lrf.last_fire (survives a reload, shows another operator's fire). -->
+                            <div class="ptz-fs-label fs-only">Laser rangefinder</div>
+                            <div class="ptz-row lrf-row">
+                              <span class="ptz-label wide">LRF</span>
+                              <button type="button" class="ptz-mini-btn lrf-fire" (click)="fireLrf()" [disabled]="lrfBusy || !lrfFireEnabled"
+                                      [title]="!lrfFireEnabled ? 'LRF fire is switched off at the integrator' : 'Fire the laser once at the object in the centre box'">
+                                <i class="fa" [ngClass]="lrfBusy ? 'fa-spinner fa-spin' : 'fa-crosshairs'" aria-hidden="true"></i> {{ lrfBusy ? 'Firing...' : 'Fire' }}
+                              </button>
+                              <span class="lrf-val" [class.ok]="lrfLast?.valid" [class.bad]="lrfLast && !lrfLast.valid" [title]="lrfTitle">
+                                <ng-container *ngIf="!lrfFireEnabled">LRF fire off</ng-container>
+                                <ng-container *ngIf="lrfFireEnabled && lrfMsg">{{ lrfMsg }}</ng-container>
+                                <ng-container *ngIf="lrfFireEnabled && !lrfMsg">{{ lrfLast ? lrfText(lrfLast) : '--' }}</ng-container>
+                              </span>
+                            </div>
                             <!-- Earlier: pan / tilt / zoom sliders (zoom in metres) + Submit, sent POST /move. Replaced by the joystick above.
                             <div class="ptz-row">
                               <input type="checkbox" [(ngModel)]="ptzSelected.pan" class="ptz-checkbox" id="ptz-pan-check" />

@@ -2388,3 +2388,56 @@ app-sidebar ng-scrollbar {
     .turn-btn { height: 32px; font-size: 11.5px; padding: 0 7px; }
   }
 }
+
+/* ===== Slew TI: camera position chip, LRF row (integrator suggestions 2 Dec 2026, guide v3.5) ===== */
+/* PAN / TILT where CAM LINK UP / DOWN was (PTZ CONTROLS bar); the same chip at the top in full screen */
+.cam-pos-chip {
+  margin-left: auto;
+  margin-right: 6px;
+  font-size: 9px;
+  color: #9aa7b3;
+  white-space: nowrap;
+  b { color: #e6edf3; font-weight: 600; }
+  b.limit { color: #ff3b30; }
+}
+.panel-header .fs-top { display: none; }
+/* full screen: title + icons on the first line, PAN / TILT (and TRACK) on a second line */
+.panel-header .fs-top-line { display: none; }
+.video-sec:fullscreen > .panel-header {
+  flex-wrap: wrap;
+  row-gap: 6px;
+  .video-icons { margin-left: auto; }
+  .fs-top-line { display: flex; order: 3; flex: 1 1 100%; gap: 14px; align-items: baseline; }
+}
+.video-sec:fullscreen > .panel-header .fs-top {
+  display: inline;
+  margin: 0;
+  font-size: 15px;
+  white-space: nowrap;
+}
+/* LRF: Fire button + last value */
+.lrf-row {
+  .lrf-fire i { margin-right: 3px; }
+  .lrf-fire:disabled { opacity: 0.5; cursor: not-allowed; }
+  .lrf-val {
+    margin-left: 6px;
+    font-size: 9px;
+    color: #9aa7b3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    &.ok { color: #34c759; font-weight: 600; }
+    &.bad { color: #ffb300; }
+  }
+}
+.video-sec:fullscreen .lrf-row .lrf-val { font-size: 14px; }
+.video-sec:fullscreen > .panel-header .cam-track-chip.fs-top { color: #ffb300; font-weight: 600; }
+/* full screen: Fire button keeps icon and text on one line; the value goes on its own line under it, never cut */
+.video-sec:fullscreen .lrf-row {
+  flex-wrap: wrap;
+  height: auto !important;
+  row-gap: 6px;
+  .lrf-fire { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; }
+  .lrf-fire i { margin: 0; }
+  .lrf-val { flex: 1 1 100%; margin-left: 0; white-space: normal; }
+}

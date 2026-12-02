@@ -40,7 +40,9 @@ export class HttpInterceptorService implements HttpInterceptor {
         if (cfg.SEND_X_CLIENT !== false) { req = req.clone({ headers: req.headers.set('X-Client', 'sumitra-c2') }); }
 
         // M4: client timeouts - 8 s for /visual_track/* (they wait for the drone's ACK), 3 s for everything else
-        const ms = req.url.indexOf('/visual_track/') !== -1
+        // const ms = req.url.indexOf('/visual_track/') !== -1   (earlier)
+        // /lrf/fire also waits: fire, ~1 s, read back and check (guide v3.5 §4.12: 1-2 s), so it gets the long timeout too
+        const ms = (req.url.indexOf('/visual_track/') !== -1 || req.url.indexOf('/lrf/fire') !== -1)
             ? Number(cfg.INTEGRATOR_VISUAL_TRACK_TIMEOUT_MS || 8000)
             : Number(cfg.INTEGRATOR_TIMEOUT_MS || 3000);
         return next.handle(req).pipe(

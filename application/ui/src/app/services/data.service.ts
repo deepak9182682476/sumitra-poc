@@ -340,6 +340,13 @@ export class DataService {
     return this.http.post(`${server_info.CAMERA_API}/joystick/stop`, {}).pipe(catchError(this.keepError));
   }
 
+  // Laser rangefinder (guide v3.5 §4.12). Fire: one shot, the integrator waits ~1 s, reads and checks the range.
+  // 200 {status ok|no_echo|out_of_limits, valid, range_m, target, radar_distance_m, radar_difference_m, ...};
+  // 502 rejected, 504 no_reply, 429 too_soon/busy (retry_after_s), 403 lrf_fire_disabled. Errors pass through unchanged.
+  public cameraLrfFire() {
+    return this.http.post(`${server_info.CAMERA_API}/lrf/fire`, {}).pipe(catchError(this.keepError));
+  }
+
   public slewOnce(body: any) {
     return this.http.post(`${server_info.CAMERA_API}/ptz`, body).pipe(
       catchError(this.handleError)

@@ -26,6 +26,15 @@ export class CameraJoystickComponent implements OnDestroy {
   @Input() lens: 'eo' | 'ir' = 'eo';
   /** last GET :8000/health answer from the panel's own poll (control, joystick.enabled, joystick.zoom) */
   @Input() set health(h: any) { this.applyHealth(h); }
+  /** Camera's own visual lock is on (/health -> visual_lock.commanded): the stick is off, zoom still works
+   *  (guide v3.5 §4.11: steering during a lock answers 409; integrator suggestion 2 Dec 2026: disable the stick). */
+  @Input() set lockOn(v: boolean) {
+    const on = !!v;
+    if (on && !this.locked && (this.pan || this.tilt)) { this.pan = this.tilt = 0; this.knobX = this.knobY = 0; this.dragging = false; this.changed(); }
+    if (!on && this.locked && this.message.indexOf('LOCK ON') === 0) this.message = '';   // lock released: drop its hint
+    this.locked = on;
+  }
+  locked = false;
   /** radar tracking was stopped by steering: the panel refreshes its badges */
   @Output() trackingStopped = new EventEmitter<void>();
   /** who steers the camera now, from every answer */
@@ -140,6 +149,7 @@ export class CameraJoystickComponent implements OnDestroy {
 
   onPadDown(ev: PointerEvent) {
     if (!this.enabled) return;
+    if (this.locked) { this.warnOnce('lock', 'LOCK ON: cancel the lock to steer (zoom still works)'); return; }
     const pad = ev.currentTarget as HTMLElement;
     this.capture(pad, ev);
     this.dragging = true;
@@ -284,6 +294,11 @@ export class CameraJoystickComponent implements OnDestroy {
   get held(): boolean { return this.pan !== 0 || this.tilt !== 0 || this.zoom !== 0; }
 
   private changed() {
+    // lock on: keys / gamepad may not steer either; zoom passes
+    if (this.locked && (this.pan || this.tilt)) {
+      this.pan = this.tilt = 0; this.knobX = this.knobY = 0;
+      this.warnOnce('lock', 'LOCK ON: cancel the lock to steer (zoom still works)');
+    }
     if (this.held) {
       if (!this.timer) {
         this.warnedThisPress.clear();
@@ -404,6 +419,10 @@ export class CameraJoystickComponent implements OnDestroy {
 
   @HostListener('document:visibilitychange')
   onVisibility() { if (document.hidden) this.releaseAll(true); }
+
+  // page closed or reloaded while the stick is held: stop at once (guide §4.11: /joystick/stop is always allowed)
+  @HostListener('window:pagehide')
+  onPageHide() { this.releaseAll(true); }
 
   ngOnDestroy() {                // panel closed or collapsed
     this.releaseAll(true);
