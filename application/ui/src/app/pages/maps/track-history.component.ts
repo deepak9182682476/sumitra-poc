@@ -220,7 +220,8 @@ h2{margin:0 0 4px;font-size:18px}
 .sub{color:#666;font-size:12px;margin-bottom:12px}
 table{width:100%;border-collapse:collapse;font-size:11px}
 th{background:#c6efce;color:#000;font-weight:bold;padding:6px 8px;text-align:left;border:1px solid #9bc59f}
-td{padding:5px 8px;border-bottom:1px solid #ddd}
+/* td{padding:5px 8px;border-bottom:1px solid #ddd}   (earlier: row lines only) */
+td{padding:5px 8px;border:1px solid #bbb}
 tr:nth-child(even) td{background:#f7f7f7}
 .footer{margin-top:14px;font-size:10px;color:#888}
 </style></head><body>
@@ -238,8 +239,23 @@ tr:nth-child(even) td{background:#f7f7f7}
     }
   }
 
+  // Excel: thin grey border around every cell of the table (empty cells too, so the grid has no gaps)
+  private borderAllCells(ws: any): void {
+    if (!ws["!ref"]) return;
+    const range = XLSX.utils.decode_range(ws["!ref"]);
+    const side = { style: "thin", color: { rgb: "A6A6A6" } };
+    for (let r = range.s.r; r <= range.e.r; r++) {
+      for (let c = range.s.c; c <= range.e.c; c++) {
+        const ref = XLSX.utils.encode_cell({ r, c });
+        if (!ws[ref]) ws[ref] = { t: "s", v: "" };
+        ws[ref].s = Object.assign({}, ws[ref].s || {}, { border: { top: side, bottom: side, left: side, right: side } });
+      }
+    }
+  }
+
   // Excel header row: light green fill, bold black text, thin border (every Excel export on this screen)
   private styleHeader(ws: any, cols: number): void {
+    this.borderAllCells(ws);
     for (let c = 0; c < cols; c++) {
       const cell = ws[XLSX.utils.encode_cell({ r: 0, c })];
       if (!cell) continue;
@@ -594,8 +610,10 @@ h2{margin:0 0 4px;font-size:18px}
 .stats{margin-bottom:10px;font-size:13px}
 .stats b{margin-right:16px}
 table{width:100%;border-collapse:collapse;font-size:12px}
-th{background:#2464ac;color:#fff;padding:6px 8px;text-align:left}
-td{padding:5px 8px;border-bottom:1px solid #ddd}
+/* th{background:#2464ac;color:#fff;padding:6px 8px;text-align:left}
+td{padding:5px 8px;border-bottom:1px solid #ddd}   (earlier: row lines only) */
+th{background:#2464ac;color:#fff;padding:6px 8px;text-align:left;border:1px solid #1b4c84}
+td{padding:5px 8px;border:1px solid #bbb}
 tr:nth-child(even) td{background:#f7f7f7}
 .footer{margin-top:14px;font-size:10px;color:#888}
 </style></head><body>
@@ -654,8 +672,10 @@ body{font-family:Arial,sans-serif;margin:20px;color:#222}
 h2{margin:0 0 4px;font-size:18px}
 .sub{color:#666;font-size:12px;margin-bottom:12px}
 table{width:100%;border-collapse:collapse;font-size:11px}
-th{background:#2464ac;color:#fff;padding:5px 6px;text-align:left}
-td{padding:4px 6px;border-bottom:1px solid #ddd}
+/* th{background:#2464ac;color:#fff;padding:5px 6px;text-align:left}
+td{padding:4px 6px;border-bottom:1px solid #ddd}   (earlier: row lines only) */
+th{background:#2464ac;color:#fff;padding:5px 6px;text-align:left;border:1px solid #1b4c84}
+td{padding:4px 6px;border:1px solid #bbb}
 tr:nth-child(even) td{background:#f7f7f7}
 .footer{margin-top:14px;font-size:10px;color:#888}
 </style></head><body>
