@@ -166,3 +166,6 @@ $warn: #ffb300;
   .joy-msg { font-size: 13px; }
   .joy-angle { font-size: 15px; gap: 8px; .v { min-width: 64px; } }
 }
+
+/* Camera's own lock is on: the stick is off (zoom still works) */
+.joy-pad.locked { opacity: 0.45; cursor: not-allowed; }

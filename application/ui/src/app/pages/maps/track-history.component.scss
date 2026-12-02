@@ -109,11 +109,24 @@
 }
 
 .th-error { padding: 6px 12px; color: #dc3545; }
-.th-stats {
+/* .th-stats {
   padding: 6px 12px;
   border-bottom: 1px solid var(--border-color);
   span { margin-right: 18px; white-space: nowrap; }
+}   (earlier: one long line - in a narrow panel "Longest ... Positions" ran out over the map) */
+/* Narrow panel: the figures go onto a second line instead of running out of the panel */
+.th-stats {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 18px;
+  row-gap: 2px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border-color);
+  span { white-space: nowrap; }
 }
+/* Nothing inside the panel may stick out over the map when the panel is made narrow */
+.th-panel > * { min-width: 0; max-width: 100%; }
+.th-chart { overflow: hidden; }   /* bar chart time labels stay inside the panel */
 
 /* Interactive bar chart */
 .th-chart {
@@ -331,3 +344,11 @@ $handle-corner: 12px;
   .resize-se { bottom: -8px; right: -8px; }
 }
 
+
+/* Pie chart from the database: source note and the UAV / Home line (this screen only) */
+.th-pie-src { margin-left: 8px; font-size: 10px; font-weight: normal; opacity: 0.6; }
+.th-pie-local {
+  padding: 4px 12px 6px;
+  font-size: 11px;
+  span { opacity: 0.6; font-size: 10px; }
+}
