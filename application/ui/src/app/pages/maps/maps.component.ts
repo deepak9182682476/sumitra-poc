@@ -2999,8 +2999,33 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     const p = this.camHealth && this.camHealth.position;
     return p && typeof p === "object" ? p : null;
   }
-  get camPosUp(): boolean {
-    return this.camLink === "up" && !!this.camPos && this.camPos.source === "reported";
+  // get camPosUp(): boolean {   (earlier: link from position.source - the integrator reports "commanded" right after
+  //   every move it sends, so during joystick use this showed CAM LINK DOWN while the camera was fine)
+  //   return this.camLink === "up" && !!this.camPos && this.camPos.source === "reported";
+  // }
+  // Integrator correction (2 Dec 2026):
+  //   link up   = readback "on" and position.reported_age_s not null and <= 5 s, otherwise CAM LINK DOWN;
+  //   angles    = always shown (while the integrator answers), grey "(sent)" when source is "commanded";
+  //   readback "off" = no link badge at all, just the angles with "(sent)".
+  get camPosShow(): boolean {
+    return this.camLink === "up" && !!this.camPos;
+  }
+  get camReadbackOff(): boolean {
+    return !!this.camHealth && this.camHealth.readback === "off";
+  }
+  get camLinkUp(): boolean {
+    const p = this.camPos;
+    const age = p ? p.reported_age_s : null;
+    return this.camLink === "up" && !!this.camHealth && this.camHealth.readback === "on" && typeof age === "number" && age <= 5;
+  }
+  /** red CAM LINK DOWN badge: integrator not reachable, or readback on but no fresh read from the camera */
+  get camLinkDownBadge(): boolean {
+    if (this.camLink === "unknown") return false;
+    if (this.camLink === "down") return true;
+    return !this.camReadbackOff && !this.camLinkUp;
+  }
+  get camPosSent(): boolean {
+    return !!this.camPos && this.camPos.source === "commanded";
   }
   get camPanText(): string {
     const v = this.camPos ? this.camPos.pan_deg : null;
@@ -3019,13 +3044,13 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.camLink !== "up") return "Camera server not reachable (" + server_info.CAMERA_API + ")";
     const p = this.camPos;
     if (!p) return "Integrator answers, but sends no camera position";
-    if (p.source !== "reported") {
-      return "Integrator answers, but the camera itself is not reporting its position (source: " + (p.source || "unknown") + ")";
-    }
+    const age = typeof p.reported_age_s === "number" ? "last read from the camera " + p.reported_age_s.toFixed(1) + " s ago" : "no read-back from the camera yet";
+    const link = this.camReadbackOff ? "Read-back is off at the integrator: angles are what was last sent"
+               : this.camLinkUp ? "Camera link up, " + age : "CAM LINK DOWN: " + age + " (needs a read within 5 s)";
+    const src = this.camPosSent ? " | angles: last sent (commanded)" : p.source === "reported" ? " | angles: read from the camera" : "";
     const r = Array.isArray(p.tilt_range) ? " | tilt range " + p.tilt_range[0] + "° to " + p.tilt_range[1] + "°" : "";
-    const age = typeof p.reported_age_s === "number" ? " | read " + p.reported_age_s.toFixed(1) + " s ago" : "";
     const lim = this.camTiltLimit ? " | TILT AT " + this.camTiltLimit.toUpperCase() + " LIMIT" : "";
-    return "Camera position from the camera" + age + r + lim;
+    return link + src + r + lim;
   }
 
   // ---- Radar track the camera follows: "Track 91 · 2 203 m" (GET /health -> tracking.target.distance_m) ----
