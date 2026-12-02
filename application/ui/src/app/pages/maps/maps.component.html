@@ -211,8 +211,8 @@
                               <button type="button" class="fs-big-btn" (click)="returnHome('ti')" title="Return home"><i class="fa fa-home" aria-hidden="true"></i><span>Home</span></button>
                             </div>
                             <div class="fs-big-row two fs-only">
-                              <button type="button" class="fs-big-btn" (click)="manualTrack('ti')" title="Manual lock"><i class="fa fa-bullseye" aria-hidden="true"></i><span>Manual lock</span></button>
-                              <button type="button" class="fs-big-btn" (click)="cancelTrack('ti')" title="Cancel track"><i class="fa fa-eye-slash" aria-hidden="true"></i><span>Cancel track</span></button>
+                              <button type="button" class="fs-big-btn" (click)="manualTrack('ti')" [disabled]="camBusy.manual_lock" title="Manual lock"><i class="fa fa-bullseye" aria-hidden="true"></i><span>Manual lock</span></button>
+                              <button type="button" class="fs-big-btn" (click)="cancelTrack('ti')" [disabled]="camBusy.cancel" title="Cancel track"><i class="fa fa-eye-slash" aria-hidden="true"></i><span>Cancel track</span></button>
                             </div>
                             <div class="ptz-fs-label fs-only">Manual control</div>
                             <!-- Camera joystick (guide v3.2 §4.11, CAMERA_MANUAL_CONTROL_BRIEF.md): stick = pan / tilt, rocker = zoom,
@@ -282,8 +282,8 @@
                             -->
                             <div class="ptz-row">
                               <span class="ptz-label wide">Auto acq.</span>
-                              <button type="button" class="ptz-mini-btn" (click)="autoAcquire(true)" title="Camera's own tracker: start automatic target acquisition">Start</button>
-                              <button type="button" class="ptz-mini-btn" (click)="autoAcquire(false)" title="Stop automatic target acquisition">Stop</button>
+                              <button type="button" class="ptz-mini-btn" (click)="autoAcquire(true)" [disabled]="camBusy.auto_start" title="Camera's own tracker: start automatic target acquisition">Start</button>
+                              <button type="button" class="ptz-mini-btn" (click)="autoAcquire(false)" [disabled]="camBusy.auto_stop" title="Stop automatic target acquisition">Stop</button>
                             </div>
                             <!-- Earlier: Submit for the sliders above (POST /track/stop then POST /move).
                             <div class="ptz-submit-row">

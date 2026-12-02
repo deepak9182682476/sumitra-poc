@@ -2449,3 +2449,6 @@ app-sidebar ng-scrollbar {
   .lrf-fire i { margin: 0; }
   .lrf-val { flex: 1 1 100%; margin-left: 0; white-space: normal; }
 }
+
+/* tracker buttons while their call is on its way (one click = one call) */
+.ptz-mini-btn:disabled, .fs-big-btn:disabled { opacity: 0.5; cursor: wait; }

@@ -5192,10 +5192,11 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     let body = {
       mode: "manual_lock"          // Add the IP to the body
     };
-    this.dataService.doAutoTrack(body).subscribe(
-      (res: any) => this.camOk("Manual lock sent", res),
-      (err) => this.camFail(err)
-    );
+    // this.dataService.doAutoTrack(body).subscribe(   (earlier: no guard against a double click)
+    //   (res: any) => this.camOk("Manual lock sent", res),
+    //   (err) => this.camFail(err)
+    // );
+    this.camOnce("manual_lock", this.dataService.doAutoTrack(body), "Manual lock sent");
 
   }
 
@@ -5204,10 +5205,11 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     let body = {
       mode: "cancel"
     };
-    this.dataService.doAutoTrack(body).subscribe(
-      (res: any) => this.camOk("Track cancelled", res),
-      (err) => this.camFail(err)
-    );
+    // this.dataService.doAutoTrack(body).subscribe(   (earlier: no guard against a double click)
+    //   (res: any) => this.camOk("Track cancelled", res),
+    //   (err) => this.camFail(err)
+    // );
+    this.camOnce("cancel", this.dataService.doAutoTrack(body), "Track cancelled");
 
     //kkl documented
     // this.dataService.returnCameraHome().subscribe(
@@ -6116,13 +6118,30 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   // Camera's own visual tracker: automatic target acquisition (spec: /tracker auto_start | auto_stop)
+  // Camera tracker buttons (Auto acq. Start / Stop, Manual lock, Cancel track): one click = one call.
+  // The button stays off until the camera answers, and at least 1 s (integrator, simulator test 2 Dec 2026:
+  // Auto acq. Start was sent twice within a second).
+  camBusy: { [k: string]: boolean } = {};
+  private camOnce(key: string, call: any, okText: string) {
+    if (this.camBusy[key]) return;
+    this.camBusy[key] = true;
+    const t0 = Date.now();
+    const free = () => setTimeout(() => (this.camBusy[key] = false), Math.max(0, 1000 - (Date.now() - t0)));
+    call.subscribe(
+      (res: any) => { free(); this.camOk(okText, res); },
+      (err: any) => { free(); this.camFail(err); }
+    );
+  }
+
   autoAcquire(start: boolean) {
     const mode = start ? "auto_start" : "auto_stop";
     if (this.camDemo(start ? "AUTO ACQUIRE" : "AUTO ACQUIRE OFF", start ? "automatic acquisition started" : "automatic acquisition stopped")) return;
-    this.dataService.doAutoTrack({ mode }).subscribe(
-      (res: any) => this.camOk(start ? "Automatic acquisition started" : "Automatic acquisition stopped", res),
-      (err) => this.camFail(err)
-    );
+    // this.dataService.doAutoTrack({ mode }).subscribe(   (earlier: a quick double click sent it twice)
+    //   (res: any) => this.camOk(start ? "Automatic acquisition started" : "Automatic acquisition stopped", res),
+    //   (err) => this.camFail(err)
+    // );
+    this.camOnce(start ? "auto_start" : "auto_stop", this.dataService.doAutoTrack({ mode }),
+                 start ? "Automatic acquisition started" : "Automatic acquisition stopped");
   }
 
   // demo display of the manual camera move
