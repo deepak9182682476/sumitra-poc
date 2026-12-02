@@ -58,7 +58,8 @@
   </div>
   <div class="th-pie" *ngIf="pieOpen">
     <!-- <div class="th-pie-title">Alarm actions ({{ pieRangeText }}): <b>{{ pieTotal }}</b></div>   (earlier: this browser's records) -->
-    <div class="th-pie-title">Alarms ({{ pieRangeText }}): <b>{{ pieTotal }}</b>
+    <!-- range of the rows on screen (logRangeText), not the dropdown: the title changes together with the numbers -->
+    <div class="th-pie-title">Alarms ({{ logRangeText || pieRangeText }}): <b>{{ logLoading && !logRangeText ? '...' : pieTotal }}</b>
       <span class="th-pie-src" *ngIf="!logLocalOnly">same as the Alarm Log (database)</span>
       <i class="fa fa-refresh fa-spin th-pie-src" *ngIf="logLoading"></i>
     </div>
@@ -96,6 +97,7 @@
     </div>
     <!-- <div class="th-pie-empty" *ngIf="!pieTotal">No alarm actions recorded in this range.</div>   (earlier) -->
     <div class="th-pie-empty" *ngIf="!pieTotal && !logLoading">No alarms in this range.</div>
+    <div class="th-pie-empty" *ngIf="!pieTotal && logLoading">Loading...</div>
 
     <div class="th-pie-list" *ngIf="pieSelected && selectedAlarms.length">
       <div class="th-pie-list-head">
@@ -131,7 +133,8 @@
   <!-- Alarm Log panel -->
   <div class="th-log" *ngIf="logOpen">
     <div class="th-log-head">
-      <span class="th-log-title">Alarm Log ({{ pieRangeText }})</span>
+      <!-- <span class="th-log-title">Alarm Log ({{ pieRangeText }})</span>   (earlier) -->
+      <span class="th-log-title">Alarm Log ({{ logRangeText || pieRangeText }})</span>
       <span class="th-log-chip" [class.active]="logFilter === 'all'" (click)="logFilter = 'all'">All <b>{{ logCounts.all }}</b></span>
       <span class="th-log-chip ack" [class.active]="logFilter === 'ack'" (click)="logFilter = 'ack'">Acknowledged <b>{{ logCounts.ack }}</b></span>
       <span class="th-log-chip clr" [class.active]="logFilter === 'cleared'" (click)="logFilter = 'cleared'">Cleared <b>{{ logCounts.cleared }}</b></span>
