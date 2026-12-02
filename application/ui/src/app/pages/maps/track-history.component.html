@@ -57,7 +57,12 @@
     </div>
   </div>
   <div class="th-pie" *ngIf="pieOpen">
-    <div class="th-pie-title">Alarm actions ({{ pieRangeText }}): <b>{{ pieTotal }}</b></div>
+    <!-- <div class="th-pie-title">Alarm actions ({{ pieRangeText }}): <b>{{ pieTotal }}</b></div>   (earlier: this browser's records) -->
+    <div class="th-pie-title">Alarms ({{ pieRangeText }}): <b>{{ pieTotal }}</b>
+      <span class="th-pie-src" *ngIf="!logLocalOnly">same as the Alarm Log (database)</span>
+      <i class="fa fa-refresh fa-spin th-pie-src" *ngIf="logLoading"></i>
+    </div>
+    <div class="th-log-note" *ngIf="logLocalOnly">{{ logError }} Showing what this browser recorded only.</div>
     <div class="th-pie-body" *ngIf="pieTotal">
       <svg viewBox="0 0 160 160" class="th-pie-svg">
         <ng-container *ngFor="let s of pieSlices; trackBy: trackSlice">
@@ -81,7 +86,12 @@
         </li>
       </ul>
     </div>
-    <div class="th-pie-empty" *ngIf="!pieTotal">No alarm actions recorded in this range.</div>
+    <!-- UAV / Return Home are not saved in the database yet: counted from this browser only -->
+    <div class="th-pie-local" *ngIf="pieTotal" title="UAV sent and Return Home are not saved in the database yet - counted on this screen only">
+      UAV sent: <b>{{ pieUav }}</b> &nbsp;&middot;&nbsp; Return Home: <b>{{ pieHome }}</b> <span>(recorded on this screen only)</span>
+    </div>
+    <!-- <div class="th-pie-empty" *ngIf="!pieTotal">No alarm actions recorded in this range.</div>   (earlier) -->
+    <div class="th-pie-empty" *ngIf="!pieTotal && !logLoading">No alarms in this range.</div>
 
     <div class="th-pie-list" *ngIf="pieSelected && selectedAlarms.length">
       <div class="th-pie-list-head">
@@ -90,6 +100,7 @@
         <a href="javascript:void(0)" class="th-pie-clear" (click)="pieSelected = null">Clear</a>
       </div>
       <table class="th-pie-table">
+        <!-- Earlier (browser records): Alarm | Track ID | Actions (time) chips
         <thead><tr><th>Alarm</th><th>Track ID</th><th>Actions (time)</th></tr></thead>
         <tbody>
           <tr *ngFor="let a of selectedAlarms; trackBy: trackAlarm">
@@ -98,6 +109,16 @@
             <td>
               <span class="th-act-chip" *ngFor="let e of a.entries">{{ actionNames[e.action] }} {{ e.at | date:'dd MMM HH:mm:ss' }}</span>
             </td>
+          </tr>
+        </tbody> -->
+        <thead><tr><th>Alarm</th><th>Track ID</th><th>Raised</th><th>Acknowledged</th><th>Cleared</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let a of selectedAlarms; trackBy: trackAlarm">
+            <td>{{ a.alarmNo != null ? 'Alarm - ' + a.alarmNo : '-' }}</td>
+            <td>{{ a.trackId != null ? a.trackId : a.alarmId }}</td>
+            <td>{{ a.raised ? (a.raised | date:'dd MMM HH:mm:ss') : '-' }}</td>
+            <td>{{ a.ack ? (a.ack | date:'dd MMM HH:mm:ss') : '-' }}</td>
+            <td>{{ a.cleared ? (a.cleared | date:'dd MMM HH:mm:ss') : '-' }}</td>
           </tr>
         </tbody>
       </table>

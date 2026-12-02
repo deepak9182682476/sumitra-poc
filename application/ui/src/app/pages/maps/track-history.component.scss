@@ -344,3 +344,11 @@ $handle-corner: 12px;
   .resize-se { bottom: -8px; right: -8px; }
 }
 
+
+/* Pie chart from the database: source note and the UAV / Home line (this screen only) */
+.th-pie-src { margin-left: 8px; font-size: 10px; font-weight: normal; opacity: 0.6; }
+.th-pie-local {
+  padding: 4px 12px 6px;
+  font-size: 11px;
+  span { opacity: 0.6; font-size: 10px; }
+}

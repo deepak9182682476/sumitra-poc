@@ -94,12 +94,14 @@ export class TrackHistoryComponent implements OnInit, OnDestroy {
         this.logLoading = false;
         this.logLocalOnly = false;
         this.logRows = this.buildLogRows((res && res.data) || [], w);
+        if (this.pieOpen) this.buildPie();   // the pie uses the same rows
       },
       (err: any) => {
         this.logLoading = false;
         this.logLocalOnly = true;
         this.logError = err && err.status ? "Server error (" + err.status + ") reading the alarm log." : "Backend not reachable.";
         this.logRows = this.buildLogRows([], w);   // still show what this browser recorded
+        if (this.pieOpen) this.buildPie();
       }
     );
   }
@@ -271,14 +273,23 @@ tr:nth-child(even) td{background:#f7f7f7}
     }
   }
 
-  // ---------- Alarm action pie chart (recorded in this browser only) ----------
+  // ---------- Alarm action pie chart ----------
+  // Earlier: built from the actions recorded in this browser only (AlarmActionService), so it differed per PC and
+  // Clear All put almost every alarm in "Other". Now: built from the same database rows as the Alarm Log
+  // (acknowledged / cleared from alarm_events), so it matches the log and is the same on every screen.
+  // UAV sent / Return Home are not in the database yet: shown as a separate line, marked "this screen only".
   pieOpen = false;
   pieCounts: { [category: string]: number } = {};
-  pieAlarms: AlarmActionSummary[] = [];
+  // pieAlarms: AlarmActionSummary[] = [];   (earlier: browser records)
+  pieAlarms: any[] = [];   // Alarm Log rows of the range (database)
+  pieUav = 0;    // alarms with UAV sent (this browser only)
+  pieHome = 0;   // alarms with Return Home (this browser only)
+  private pieLastLoad = 0;
   pieHover: string | null = null;
   pieSelected: string | null = null;
   private pieTimer: any = null;
 
+  /* Earlier groups (browser records):
   readonly pieKeys: ActionCategory[] = ["ack", "ack_uav", "ack_home", "ack_uav_home", "ack_uav_home_cancel", "ack_uav_cancel", "none", "other"];
   readonly pieLabels: { [k: string]: string } = {
     ack: "Acknowledged only",
@@ -290,7 +301,7 @@ tr:nth-child(even) td{background:#f7f7f7}
     none: "No action",
     other: "Other",
   };
-  readonly pieColors: { [k: string]: string } = {
+  readonly pieColors_earlier: { [k: string]: string } = {
     ack: "#34a853",
     ack_uav: "#7b4fd6",
     ack_home: "#e67e22",
@@ -300,6 +311,27 @@ tr:nth-child(even) td{background:#f7f7f7}
     none: "#8e8e93",
     other: "#8d6e63",
   };
+  */
+  // Groups from the database (same as the Alarm Log chips); together they always add up to "All"
+  readonly pieKeys: string[] = ["ack_cleared", "ack_open", "cleared_only", "pending"];
+  readonly pieLabels: { [k: string]: string } = {
+    ack_cleared: "Acknowledged + Cleared",
+    ack_open: "Acknowledged (still open)",
+    cleared_only: "Cleared (not acknowledged)",
+    pending: "Not acknowledged",
+  };
+  readonly pieColors: { [k: string]: string } = {
+    ack_cleared: "#34a853",
+    ack_open: "#1a73e8",
+    cleared_only: "#e67e22",
+    pending: "#d93025",
+  };
+  private pieGroupOf(r: any): string {
+    if (r.ack && r.cleared) return "ack_cleared";
+    if (r.ack) return "ack_open";
+    if (r.cleared) return "cleared_only";
+    return "pending";
+  }
   readonly actionNames: { [k: string]: string } = {
     seen: "Raised",
     ack: "Acknowledged",
@@ -313,8 +345,11 @@ tr:nth-child(even) td{background:#f7f7f7}
     this.pieOpen = !this.pieOpen;
     if (this.pieOpen) {
       this.logOpen = false;   // pie chart goes back to the normal track view
+      this.pieLastLoad = 0;
       this.refreshPie();
       // keep the chart live while it is open
+      // this.pieTimer = setInterval(() => this.refreshPie(), 2000);   (earlier: browser data, cheap to read)
+      // database now: still ticks every 2 s, but refreshPie reads the database at most every 10 s
       this.pieTimer = setInterval(() => this.refreshPie(), 2000);
     } else {
       this.stopPieTimer();
@@ -347,7 +382,7 @@ tr:nth-child(even) td{background:#f7f7f7}
     return names[this.range] || "custom range";
   }
 
-  refreshPie(): void {
+  /* refreshPie(): void {   (earlier: from this browser's records)
     const w = this.pieWindow();
     if (isNaN(w.f) || isNaN(w.t)) { this.pieCounts = {}; this.pieAlarms = []; return; }
     this.pieAlarms = this.actions.alarmsBetween(w.f, w.t);
@@ -355,6 +390,27 @@ tr:nth-child(even) td{background:#f7f7f7}
     this.pieKeys.forEach((k) => (counts[k] = 0));
     this.pieAlarms.forEach((a) => counts[a.category]++);
     this.pieCounts = counts;
+    if (this.pieSelected && !this.pieCounts[this.pieSelected]) this.pieSelected = null;
+  } */
+  refreshPie(): void {
+    // read the Alarm Log rows again at most every 10 s; the pie is rebuilt from them every call
+    if (!this.logLoading && Date.now() - this.pieLastLoad > 10000) {
+      this.pieLastLoad = Date.now();
+      this.loadLog();
+    }
+    this.buildPie();
+  }
+
+  // Pie groups from the Alarm Log rows (database; browser time only where the database has none, as in the log)
+  buildPie(): void {
+    const rows = this.logRows || [];
+    const counts: { [category: string]: number } = {};
+    this.pieKeys.forEach((k) => (counts[k] = 0));
+    this.pieAlarms = rows.map((r) => Object.assign({}, r, { category: this.pieGroupOf(r) }));
+    this.pieAlarms.forEach((a) => counts[a.category]++);
+    this.pieCounts = counts;
+    this.pieUav = rows.filter((r) => r.uav).length;
+    this.pieHome = rows.filter((r) => r.home).length;
     if (this.pieSelected && !this.pieCounts[this.pieSelected]) this.pieSelected = null;
   }
 
@@ -406,7 +462,8 @@ tr:nth-child(even) td{background:#f7f7f7}
     return Math.round(((this.pieCounts[focus] || 0) / (total || 1)) * 100) + "%";
   }
 
-  get selectedAlarms(): AlarmActionSummary[] {
+  // get selectedAlarms(): AlarmActionSummary[] {   (earlier type: browser records)
+  get selectedAlarms(): any[] {
     return this.pieSelected ? this.pieAlarms.filter((a) => a.category === this.pieSelected) : [];
   }
 
