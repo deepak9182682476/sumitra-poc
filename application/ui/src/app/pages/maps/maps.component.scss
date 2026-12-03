@@ -2452,3 +2452,17 @@ app-sidebar ng-scrollbar {
 
 /* tracker buttons while their call is on its way (one click = one call) */
 .ptz-mini-btn:disabled, .fs-big-btn:disabled, .uav-btn:disabled { opacity: 0.5; cursor: wait; }
+
+/* Camera model label (G5) and controls this camera model does not have (G1 / G2) */
+.cam-model {
+  margin-right: 6px;
+  padding: 0 4px;
+  border: 1px solid #3a4652;
+  border-radius: 3px;
+  font-size: 8px;
+  color: #9aa7b3;
+  white-space: nowrap;
+}
+.video-sec:fullscreen > .panel-header .cam-model.fs-top { font-size: 12px; padding: 1px 6px; }
+.panel-header .hdr-action.na i { opacity: 0.3; cursor: not-allowed; }
+.fs-big-btn:disabled[title^="Not supported"], .ptz-mini-btn:disabled[title^="Not supported"] { cursor: not-allowed; }

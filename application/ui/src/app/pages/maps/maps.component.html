@@ -155,6 +155,7 @@
                             <!-- full screen only: camera position (and radar track) on a line under the title (same as in the PTZ CONTROLS bar) -->
                             <span class="fs-top-line">
                             <span class="uav-link down fs-top" *ngIf="camLinkDownBadge" [title]="camPosTitle">CAM LINK DOWN</span>
+                            <span class="cam-model fs-top" *ngIf="camModel && camLink === 'up'" title="Camera model">{{ camModel }}</span>
                             <span class="cam-pos-chip fs-top" *ngIf="camPosShow" [title]="camPosTitle">
                               PAN <b>{{ camPanText }}</b>&nbsp; TILT <b [class.limit]="camTiltLimit">{{ camTiltText }}</b><span class="sent" *ngIf="camPosSent"> (sent)</span>
                             </span>
@@ -165,8 +166,8 @@
                               <span class="hdr-action"><i (click)="startTrack('ti');" class="fa fa-play" title="Start Tracking" aria-hidden="true"></i></span>
                               <span class="hdr-action"><i (click)="stopTrack('ti');" class="fa fa-stop" title="Stop Tracking" aria-hidden="true"></i></span>
                               <span class="hdr-action"><i (click)="returnHome('ti');" class="fa fa-home" title="Return Home" aria-hidden="true"></i></span>
-                              <span class="hdr-action"><i (click)="manualTrack('ti');" class="fa fa-bullseye" title="Manual Lock" aria-hidden="true"></i></span>
-                              <span class="hdr-action"><i (click)="cancelTrack('ti');" class="fa fa-eye-slash" title="Cancel Track" aria-hidden="true"></i></span>
+                              <span class="hdr-action" [class.na]="!camCanLock"><i (click)="manualTrack('ti');" class="fa fa-bullseye" [title]="camCanLock ? 'Manual Lock' : camNaTitle('manual_lock')" aria-hidden="true"></i></span>
+                              <span class="hdr-action" [class.na]="!camCanLock"><i (click)="cancelTrack('ti');" class="fa fa-eye-slash" [title]="camCanLock ? 'Cancel Track' : camNaTitle('manual_lock')" aria-hidden="true"></i></span>
                               <span><i (click)="openFullscreen('ti');" class="fa" [ngClass]="fsPanel === 'slew-ti-panel' ? 'fa-compress' : 'fa-arrows-alt'" [title]="fsPanel === 'slew-ti-panel' ? 'Exit full screen' : 'Fullscreen'" aria-hidden="true"></i></span>
                               <span><i class="fa fa-remove" aria-hidden="true" (click)="enableVideo=false;" title="Close Video Feed" id="close-icon-slew-ti-popup"></i></span>
                             </span>
@@ -191,12 +192,14 @@
                               PAN <b>{{ camPanText }}</b>&nbsp; TILT <b [class.limit]="camTiltLimit">{{ camTiltText }}</b><span class="sent" *ngIf="camPosSent"> (sent)</span>
                             </span>
                             <span class="uav-link down" *ngIf="camLinkDownBadge" [title]="camPosTitle" [style.margin-left]="camPosShow ? '0' : null">CAM LINK DOWN</span>
+                            <!-- G5: camera model from GET /health -> camera_model -->
+                            <span class="cam-model" *ngIf="camModel && camLink === 'up'" title="Camera model (chosen in the integrator's settings)">{{ camModel }}</span>
                             <!-- S3: camera state from GET :8000/health (radar tracking track, visual lock) -->
                             <!-- <span ... *ngIf="camLink === 'up' && camTrackingTrackId !== null" ...>TRACKING {{ camTrackingTrackId }}</span>   (earlier) -->
                             <!-- Radar track only while radar tracking is on: "TRACK 91 · 2 203 m" (tracking.target.distance_m) -->
                             <span class="uav-link cam-state" style="margin-left:0;color:#ffb300" *ngIf="camLink === 'up' && camTrackingTrackId !== null" title="Camera is following this radar track (distance from the radar)">TRACK {{ camTrackingTrackId }}<ng-container *ngIf="camTrackDistText"> &middot; {{ camTrackDistText }}</ng-container></span>
                             <!-- LOCK -> LOCK ON (earlier text: LOCK) -->
-                            <span class="uav-link cam-state" style="margin-left:0;color:#ffb300" *ngIf="camLink === 'up' && camVisualLock" [title]="'Camera tracker: ' + camVisualLock + ' (Cancel lock before moving the camera by hand)'">LOCK ON</span>
+                            <span class="uav-link cam-state" style="margin-left:0;color:#ffb300" *ngIf="camLink === 'up' && camVisualLock" [title]="'Camera tracker: ' + camVisualLock + (camLockVideo ? ' on the ' + camLockVideo + ' picture' : '') + ' (Cancel lock before moving the camera by hand)'">LOCK ON<ng-container *ngIf="camLockVideo"> &middot; {{ camLockVideo }}</ng-container></span>
                             <!-- who steers the camera now (GET /health and every /joystick answer: control) -->
                             <span class="uav-link cam-state" style="margin-left:0;color:#03a9f4" *ngIf="camLink === 'up' && camControl === 'manual'" title="Camera moved by the joystick">MANUAL</span>
                             <i class="fa" [ngClass]="isPtzExpanded ? 'fa-angle-up' : 'fa-angle-down'"></i>
@@ -211,8 +214,8 @@
                               <button type="button" class="fs-big-btn" (click)="returnHome('ti')" [disabled]="camBusy.home" title="Return home"><i class="fa fa-home" aria-hidden="true"></i><span>Home</span></button>
                             </div>
                             <div class="fs-big-row two fs-only">
-                              <button type="button" class="fs-big-btn" (click)="manualTrack('ti')" [disabled]="camBusy.manual_lock" title="Manual lock"><i class="fa fa-bullseye" aria-hidden="true"></i><span>Manual lock</span></button>
-                              <button type="button" class="fs-big-btn" (click)="cancelTrack('ti')" [disabled]="camBusy.cancel" title="Cancel track"><i class="fa fa-eye-slash" aria-hidden="true"></i><span>Cancel track</span></button>
+                              <button type="button" class="fs-big-btn" (click)="manualTrack('ti')" [disabled]="camBusy.manual_lock || !camCanLock" [title]="camCanLock ? 'Manual lock (' + (isThermalFeed ? 'Thermal' : 'Day') + ' picture)' : camNaTitle('manual_lock')"><i class="fa fa-bullseye" aria-hidden="true"></i><span>Manual lock</span></button>
+                              <button type="button" class="fs-big-btn" (click)="cancelTrack('ti')" [disabled]="camBusy.cancel || !camCanLock" [title]="camCanLock ? 'Cancel track' : camNaTitle('manual_lock')"><i class="fa fa-eye-slash" aria-hidden="true"></i><span>Cancel track</span></button>
                             </div>
                             <div class="ptz-fs-label fs-only">Manual control</div>
                             <!-- Camera joystick (guide v3.2 §4.11, CAMERA_MANUAL_CONTROL_BRIEF.md): stick = pan / tilt, rocker = zoom,
@@ -226,14 +229,15 @@
                             <div class="ptz-fs-label fs-only">Laser rangefinder</div>
                             <div class="ptz-row lrf-row">
                               <span class="ptz-label wide">LRF</span>
-                              <button type="button" class="ptz-mini-btn lrf-fire" (click)="fireLrf()" [disabled]="lrfBusy || !lrfFireEnabled"
-                                      [title]="!lrfFireEnabled ? 'LRF fire is switched off at the integrator' : 'Fire the laser once at the object in the centre box'">
+                              <button type="button" class="ptz-mini-btn lrf-fire" (click)="fireLrf()" [disabled]="lrfBusy || !lrfFireEnabled || !camCanFire"
+                                      [title]="!camCanFire ? camNaTitle('lrf_fire') : !lrfFireEnabled ? 'LRF fire is switched off at the integrator' : 'Fire the laser once at the object in the centre box'">
                                 <i class="fa" [ngClass]="lrfBusy ? 'fa-spinner fa-spin' : 'fa-crosshairs'" aria-hidden="true"></i> {{ lrfBusy ? 'Firing...' : 'Fire' }}
                               </button>
                               <span class="lrf-val" [class.ok]="lrfLast?.valid" [class.bad]="lrfLast && !lrfLast.valid" [title]="lrfTitle">
-                                <ng-container *ngIf="!lrfFireEnabled">LRF fire off</ng-container>
-                                <ng-container *ngIf="lrfFireEnabled && lrfMsg">{{ lrfMsg }}</ng-container>
-                                <ng-container *ngIf="lrfFireEnabled && !lrfMsg">{{ lrfLast ? lrfText(lrfLast) : '--' }}</ng-container>
+                                <ng-container *ngIf="!camCanFire">Not on the {{ camModel || 'camera' }}</ng-container>
+                                <ng-container *ngIf="camCanFire && !lrfFireEnabled">LRF fire off</ng-container>
+                                <ng-container *ngIf="camCanFire && lrfFireEnabled && lrfMsg">{{ lrfMsg }}</ng-container>
+                                <ng-container *ngIf="camCanFire && lrfFireEnabled && !lrfMsg">{{ lrfLast ? lrfText(lrfLast) : '--' }}</ng-container>
                               </span>
                             </div>
                             <!-- Earlier: pan / tilt / zoom sliders (zoom in metres) + Submit, sent POST /move. Replaced by the joystick above.
@@ -282,8 +286,8 @@
                             -->
                             <div class="ptz-row">
                               <span class="ptz-label wide">Auto acq.</span>
-                              <button type="button" class="ptz-mini-btn" (click)="autoAcquire(true)" [disabled]="camBusy.auto_start" title="Camera's own tracker: start automatic target acquisition">Start</button>
-                              <button type="button" class="ptz-mini-btn" (click)="autoAcquire(false)" [disabled]="camBusy.auto_stop" title="Stop automatic target acquisition">Stop</button>
+                              <button type="button" class="ptz-mini-btn" (click)="autoAcquire(true)" [disabled]="camBusy.auto_start || !camCanAuto" [title]="camCanAuto ? 'Camera\'s own tracker: start automatic target acquisition (' + (isThermalFeed ? 'Thermal' : 'Day') + ' picture)' : camNaTitle('auto_acquisition')">Start</button>
+                              <button type="button" class="ptz-mini-btn" (click)="autoAcquire(false)" [disabled]="camBusy.auto_stop || !camCanAuto" [title]="camCanAuto ? 'Stop automatic target acquisition' : camNaTitle('auto_acquisition')">Stop</button>
                             </div>
                             <!-- Earlier: Submit for the sliders above (POST /track/stop then POST /move).
                             <div class="ptz-submit-row">

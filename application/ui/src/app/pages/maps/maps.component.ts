@@ -2986,6 +2986,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       (h: any) => { this.camHealthBusy = false;
                     this.camHealth = h; this.camLink = "up"; this.camControl = h && h.control ? h.control : this.camControl;
                     this.noticeAutoStop("cam", "Camera", h && h.tracking && h.tracking.last_auto_stop);
+                    this.camCheckModel(h);
                     this.applyLrfHealth(h); },
       () => { this.camHealthBusy = false; this.camHealth = null; this.camLink = "down"; }
     );
@@ -3091,7 +3092,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   fireLrf(): void {
-    if (this.lrfBusy || !this.lrfFireEnabled) return;
+    if (this.lrfBusy || !this.lrfFireEnabled || !this.camCanFire) return;
     this.lrfBusy = true;
     this.lrfMsg = "";
     this.dataService.cameraLrfFire().subscribe(
@@ -3107,6 +3108,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
         const b = (err && err.error) || {};
         const st = err && err.status;
         if (st === 403) { this.lrfFireEnabled = false; this.showLrfMsg("LRF fire off"); return; }
+        if (this.camMark501("lrf_fire", err)) return;   // G2: this camera model has no LRF fire
         if (st === 429) { this.showLrfMsg("Wait " + (b.retry_after_s != null ? b.retry_after_s : 2) + " s"); return; }
         if (st === 502 || st === 504) {
           // a checked, invalid result: also kept as the last result (as /health -> lrf.last_fire will show)
@@ -3182,6 +3184,11 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   get camVisualLock(): string {
     const h = this.camHealth;
     return h && h.visual_lock && h.visual_lock.commanded ? String(h.visual_lock.commanded) : null;
+  }
+  /** picture the camera's tracker was last told to use: "EO" / "IR" (health -> visual_lock.video), "" if not given */
+  get camLockVideo(): string {
+    const v = this.camHealth && this.camHealth.visual_lock && this.camHealth.visual_lock.video;
+    return v === "eo" || v === "ir" ? v.toUpperCase() : "";
   }
   get camHealthTitle(): string {
     const h = this.camHealth;
@@ -5203,9 +5210,15 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.commonService.enableFullScreen(elem);
   }
   manualTrack(type): void {
+    if (this.camNotSupported("manual_lock")) return;   // G1: camera model without a visual tracker (AVGS30)
     if (this.camDemo("MANUAL LOCK", "Manual lock")) return;
-    let body = {
-      mode: "manual_lock"          // Add the IP to the body
+    // let body = {
+    //   mode: "manual_lock"          // Add the IP to the body
+    // };   (earlier: no picture, so the camera always locked on EO)
+    // G3 (guide v3.6 §4.5): lock in the picture the operator is watching (same lens as the joystick)
+    let body: any = {
+      mode: "manual_lock",
+      video: this.camVideo
     };
     // this.dataService.doAutoTrack(body).subscribe(   (earlier: no guard against a double click)
     //   (res: any) => this.camOk("Manual lock sent", res),
@@ -5216,6 +5229,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   cancelTrack(type): void {
+    if (this.camNotSupported("cancel")) return;
     if (this.camDemo("TRACK CANCELLED", "Track cancelled")) return;
     let body = {
       mode: "cancel"
@@ -6147,18 +6161,72 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     const free = () => setTimeout(() => (this.camBusy[key] = false), Math.max(0, 1000 - (Date.now() - t0)));
     call.subscribe(
       (res: any) => { free(); this.camOk(okText, res); },
-      (err: any) => { free(); this.camFail(err); }
+      // (err: any) => { free(); this.camFail(err); }   (earlier)
+      (err: any) => { free(); if (!this.camMark501(key, err)) this.camFail(err); }
     );
   }
 
+  // ---------- Camera model and what it can do (guide v3.6 items 19-22, §3.2, §4.10) ----------
+  // G1: grey a control whose capability is missing in GET /health -> capabilities (absent list = older
+  //     integrator = everything supported). G2: a 501 answer greys that control too (message shown once, no retry).
+  // Radar tracking, joystick, zoom and home are never greyed by this.
+  camUnsupported: { [cap: string]: string } = {};   // capability -> message from a 501 answer
+  private camUnsupportedModel = "";
+  private readonly camCapOf: { [key: string]: string } = {
+    manual_lock: "manual_lock", cancel: "manual_lock", auto_start: "auto_acquisition", auto_stop: "auto_acquisition", lrf_fire: "lrf_fire",
+  };
+  get camModel(): string {
+    const m = this.camHealth && this.camHealth.camera_model;
+    return typeof m === "string" && m ? m.toUpperCase() : "";
+  }
+  /** the lens the operator is watching ("eo" Day / "ir" Thermal), as sent with /joystick */
+  get camVideo(): string { return this.isThermalFeed ? "ir" : "eo"; }
+  camHas(cap: string): boolean {
+    if (this.camUnsupported[cap]) return false;
+    const caps = this.camHealth && this.camHealth.capabilities;
+    return Array.isArray(caps) ? caps.indexOf(cap) !== -1 : true;
+  }
+  get camCanLock(): boolean { return this.camHas("manual_lock"); }
+  get camCanAuto(): boolean { return this.camHas("auto_acquisition"); }
+  get camCanFire(): boolean { return this.camHas("lrf_fire"); }
+  camNaTitle(cap: string): string {
+    return this.camUnsupported[cap] || ("Not supported by the " + (this.camModel || "camera"));
+  }
+  /** header icons are not buttons: a click on a greyed one only explains why */
+  private camNotSupported(key: string): boolean {
+    const cap = this.camCapOf[key];
+    if (!cap || this.camHas(cap)) return false;
+    this.toastr.warning(this.camNaTitle(cap), "", { timeOut: 3000, preventDuplicates: true } as any);
+    return true;
+  }
+  /** 501 not_supported: remember it for this camera model, show its message once (amber), no retry */
+  private camMark501(key: string, err: any): boolean {
+    if (!err || err.status !== 501) return false;
+    const b = err.error || {};
+    const cap = this.camCapOf[key] || b.function || key;
+    const first = !this.camUnsupported[cap];
+    this.camUnsupported[cap] = b.message || ("Not supported by the " + (String(b.model || this.camModel || "camera")).toUpperCase());
+    if (first) this.toastr.warning(this.camUnsupported[cap], "", { timeOut: 5000 });
+    return true;
+  }
+  /** a different camera model was swapped in: forget the 501s of the old one */
+  private camCheckModel(h: any) {
+    const m = h && typeof h.camera_model === "string" ? h.camera_model : "";
+    if (m && m !== this.camUnsupportedModel) { this.camUnsupportedModel = m; this.camUnsupported = {}; }
+  }
+
   autoAcquire(start: boolean) {
+    if (this.camNotSupported(start ? "auto_start" : "auto_stop")) return;
     const mode = start ? "auto_start" : "auto_stop";
     if (this.camDemo(start ? "AUTO ACQUIRE" : "AUTO ACQUIRE OFF", start ? "automatic acquisition started" : "automatic acquisition stopped")) return;
     // this.dataService.doAutoTrack({ mode }).subscribe(   (earlier: a quick double click sent it twice)
     //   (res: any) => this.camOk(start ? "Automatic acquisition started" : "Automatic acquisition stopped", res),
     //   (err) => this.camFail(err)
     // );
-    this.camOnce(start ? "auto_start" : "auto_stop", this.dataService.doAutoTrack({ mode }),
+    // this.camOnce(start ? "auto_start" : "auto_stop", this.dataService.doAutoTrack({ mode }), ...   (earlier: no picture)
+    // G3: Auto acq. start searches in the picture the operator is watching; stop needs no picture
+    const body: any = start ? { mode, video: this.camVideo } : { mode };
+    this.camOnce(start ? "auto_start" : "auto_stop", this.dataService.doAutoTrack(body),
                  start ? "Automatic acquisition started" : "Automatic acquisition stopped");
   }
 
