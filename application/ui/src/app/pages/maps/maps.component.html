@@ -223,7 +223,9 @@
                                  sliders and Submit below (kept as a comment). Collapsing or closing the panel stops the camera. -->
                             <app-camera-joystick [lens]="isThermalFeed ? 'ir' : 'eo'" [health]="camHealth"
                                                  (controlChange)="camControl = $event" (trackingStopped)="pollCamHealth()"
-                                                 [lockOn]="!!camVisualLock"></app-camera-joystick>
+                                                 [lockOn]="!!camVisualLock"
+                                                 [digitalFactors]="camDigitalFactors" [digitalNow]="camDigitalNow"
+                                                 [digitalBusy]="!!camBusy.digital" (specialZoom)="specialZoom()"></app-camera-joystick>
                             <!-- Laser rangefinder (guide v3.5 §4.12): one click = one fire; button off until the answer (1-2 s).
                                  The last value also comes from /health -> lrf.last_fire (survives a reload, shows another operator's fire). -->
                             <div class="ptz-fs-label fs-only">Laser rangefinder</div>

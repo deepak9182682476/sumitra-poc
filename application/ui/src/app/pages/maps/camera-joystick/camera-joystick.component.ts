@@ -35,6 +35,14 @@ export class CameraJoystickComponent implements OnDestroy {
     this.locked = on;
   }
   locked = false;
+
+  // Special zoom button (digital 1x / 2x / 4x, guide v3.8 §4.13). The panel owns the call; this only draws it.
+  // Label and highlight come from camera health (digitalNow), never from the last click: the integrator puts it
+  // back to 1x by itself on any optical zoom change, track start, /ptz or Home.
+  @Input() digitalFactors: number[] = [];   // health zoom.digital_factors; empty = no button
+  @Input() digitalNow = 1;                  // max(zoom.eo_digital, zoom.ir_digital)
+  @Input() digitalBusy = false;             // call on its way
+  @Output() specialZoom = new EventEmitter<void>();
   /** radar tracking was stopped by steering: the panel refreshes its badges */
   @Output() trackingStopped = new EventEmitter<void>();
   /** who steers the camera now, from every answer */

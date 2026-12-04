@@ -35,6 +35,12 @@
         <span class="k" title="Zoom rocker: zoom speed">ZOOM</span><span class="v">{{ pct(zoom) }}</span>
       </div>
       <button type="button" class="joy-stop" (click)="releaseAll(true)" title="Stop now (Esc)">STOP</button>
+      <!-- Special zoom (digital): one button, 1x -> 2x -> 4x -> 1x; label from health; hidden when the camera has none -->
+      <button type="button" class="joy-special" *ngIf="digitalFactors?.length"
+              [class.on]="digitalNow > 1" [disabled]="digitalBusy" (click)="specialZoom.emit()"
+              [title]="'Digital zoom on both pictures (the picture gets bigger, not sharper). Now ' + digitalNow + '×. Goes back to 1× by itself on any zoom change, track start or Home.'">
+        SPECIAL ZOOM {{ digitalNow }}&times;
+      </button>
     </div>
   </div>
 

@@ -6180,6 +6180,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   private camUnsupportedModel = "";
   private readonly camCapOf: { [key: string]: string } = {
     manual_lock: "manual_lock", cancel: "manual_lock", auto_start: "auto_acquisition", auto_stop: "auto_acquisition", lrf_fire: "lrf_fire",
+    digital: "digital_zoom",
   };
   get camModel(): string {
     const m = this.camHealth && this.camHealth.camera_model;
@@ -6215,6 +6216,36 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     if (first) this.toastr.warning(this.camUnsupported[cap], "", { timeOut: 5000 });
     return true;
   }
+  // ---------- Special zoom: digital 1x / 2x / 4x (guide v3.8 items 25-27, §4.13) ----------
+  // One button that cycles through health zoom.digital_factors. Label and highlight from health only:
+  // the integrator puts it back to 1x by itself on any optical zoom change, band change, track start, /ptz, Home.
+  get camDigitalFactors(): number[] {
+    const z = this.camHealth && this.camHealth.zoom;
+    const f = z && Array.isArray(z.digital_factors) ? z.digital_factors.filter((x: any) => typeof x === "number") : [];
+    return this.camUnsupported["digital_zoom"] ? [] : f;   // 501: hide the button
+  }
+  get camDigitalNow(): number {
+    const z = (this.camHealth && this.camHealth.zoom) || {};
+    const n = (v: any) => (typeof v === "number" && v > 0 ? v : 1);
+    return Math.max(n(z.eo_digital), n(z.ir_digital));
+  }
+  specialZoom(): void {
+    const f = this.camDigitalFactors;
+    if (!f.length || this.camBusy.digital) return;
+    const i = f.indexOf(this.camDigitalNow);
+    const next = i === -1 ? f[0] : f[(i + 1) % f.length];
+    this.camBusy.digital = true;
+    this.dataService.cameraDigitalZoom(next, "both").subscribe(
+      () => { this.camBusy.digital = false; this.pollCamHealth(); },   // label follows health, not this click
+      (err: any) => {
+        this.camBusy.digital = false;
+        if (this.camMark501("digital", err)) return;                   // camera without digital zoom: hide the button
+        if (err && err.status === 400) console.error("Special zoom: camera answered 400 (UI sent a factor it does not list)", err.error);
+        this.camFail(err);
+      }
+    );
+  }
+
   /** a different camera model was swapped in: forget the 501s of the old one */
   private camCheckModel(h: any) {
     const m = h && typeof h.camera_model === "string" ? h.camera_model : "";

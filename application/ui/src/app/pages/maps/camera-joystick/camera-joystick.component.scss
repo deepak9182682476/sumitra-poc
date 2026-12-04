@@ -169,3 +169,24 @@ $warn: #ffb300;
 
 /* Camera's own lock is on: the stick is off (zoom still works) */
 .joy-pad.locked { opacity: 0.45; cursor: not-allowed; }
+
+/* Special zoom (digital) button under STOP; amber while above 1x */
+.joy-special {
+  margin-top: 4px;
+  width: 100%;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid $edge;
+  border-radius: 3px;
+  background: $btn;
+  color: #cfd8dc;
+  font-size: 9px;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  cursor: pointer;
+  &.on { border-color: #ffb300; color: #ffb300; box-shadow: 0 0 0 1px rgba(255, 179, 0, 0.35) inset; }
+  &:disabled { opacity: 0.5; cursor: wait; }
+}
+// full screen: the readings row wraps, and the button takes a full-width line of its own under it
+:host-context(.video-sec:fullscreen) .joy-side { flex-wrap: wrap; row-gap: 8px; }
+:host-context(.video-sec:fullscreen) .joy-special { flex: 1 1 100%; height: 36px; font-size: 13px; margin-top: 0; border-radius: 6px; }
