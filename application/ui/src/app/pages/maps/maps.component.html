@@ -160,6 +160,8 @@
                               PAN <b>{{ camPanText }}</b>&nbsp; TILT <b [class.limit]="camTiltLimit">{{ camTiltText }}</b><span class="sent" *ngIf="camPosSent"> (sent)</span>
                             </span>
                             <span class="cam-track-chip fs-top" *ngIf="camLink === 'up' && camTrackingTrackId !== null" [title]="camTrackTitle">TRACK {{ camTrackingTrackId }}<ng-container *ngIf="camTrackDistText"> &middot; {{ camTrackDistText }}</ng-container></span>
+                            <!-- full screen: LOCK ON (from visual_lock.commanded) with the picture (visual_lock.video), as in the PTZ bar -->
+                            <span class="cam-lock-chip fs-top" *ngIf="camLink === 'up' && camVisualLock" [title]="'Camera tracker: ' + camVisualLock + (camLockVideo ? ' on the ' + camLockVideo + ' picture' : '')">LOCK ON<ng-container *ngIf="camLockVideo"> &middot; {{ camLockVideo }}</ng-container></span>
                             </span>
                             <!-- full screen: these five are hidden here; the big Tracking buttons below do the same -->
                             <span class="video-icons">

@@ -2512,3 +2512,6 @@ app-sidebar ng-scrollbar {
   letter-spacing: 1.2px;
   i { width: 12px; font-size: 14px; }
 }
+
+/* full screen: LOCK ON tag on the top line, same amber as in the PTZ bar */
+.video-sec:fullscreen > .panel-header .cam-lock-chip.fs-top { color: #ffb300; font-weight: 600; }

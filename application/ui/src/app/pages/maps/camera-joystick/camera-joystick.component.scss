@@ -226,3 +226,6 @@ $warn: #ffb300;
   border-radius: 4px;
   .seg { height: 22px; line-height: 22px; font-size: 11px; }
 }
+
+/* CAMERA PAN / TILT line: may wrap instead of pushing "(sent)" out of the column (full screen showed a side scrollbar) */
+.joy-angle { flex-wrap: wrap; row-gap: 2px; min-width: 0; }
