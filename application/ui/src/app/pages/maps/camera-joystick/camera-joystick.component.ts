@@ -42,7 +42,8 @@ export class CameraJoystickComponent implements OnDestroy {
   @Input() digitalFactors: number[] = [];   // health zoom.digital_factors; empty = no button
   @Input() digitalNow = 1;                  // max(zoom.eo_digital, zoom.ir_digital)
   @Input() digitalBusy = false;             // call on its way
-  @Output() specialZoom = new EventEmitter<void>();
+  // @Output() specialZoom = new EventEmitter<void>();   (earlier: cycling button, no value)
+  @Output() specialZoom = new EventEmitter<number>();   // the factor of the segment clicked
   /** radar tracking was stopped by steering: the panel refreshes its badges */
   @Output() trackingStopped = new EventEmitter<void>();
   /** who steers the camera now, from every answer */

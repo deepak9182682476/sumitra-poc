@@ -6229,11 +6229,16 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     const n = (v: any) => (typeof v === "number" && v > 0 ? v : 1);
     return Math.max(n(z.eo_digital), n(z.ir_digital));
   }
-  specialZoom(): void {
+  // specialZoom(): void {   (earlier: one button that cycled 1x -> 2x -> 4x -> 1x)
+  //   const f = this.camDigitalFactors;
+  //   if (!f.length || this.camBusy.digital) return;
+  //   const i = f.indexOf(this.camDigitalNow);
+  //   const next = i === -1 ? f[0] : f[(i + 1) % f.length];
+  // Now: a 1x | 2x | 4x selector; a click sends that factor directly (skipped if it is already the active one)
+  specialZoom(factor: number): void {
     const f = this.camDigitalFactors;
-    if (!f.length || this.camBusy.digital) return;
-    const i = f.indexOf(this.camDigitalNow);
-    const next = i === -1 ? f[0] : f[(i + 1) % f.length];
+    if (!f.length || this.camBusy.digital || f.indexOf(factor) === -1 || factor === this.camDigitalNow) return;
+    const next = factor;
     this.camBusy.digital = true;
     this.dataService.cameraDigitalZoom(next, "both").subscribe(
       () => { this.camBusy.digital = false; this.pollCamHealth(); },   // label follows health, not this click

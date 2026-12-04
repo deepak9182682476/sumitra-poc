@@ -21,6 +21,14 @@
               title="Hold: zoom out (also - or PageDown)"
               (pointerdown)="zoomPress(-1, $event)" (pointerup)="zoomRelease()" (pointercancel)="zoomRelease()"
               (lostpointercapture)="zoomRelease()">&minus;</button>
+      <!-- Digital zoom: small 1x | 2x | 4x selector under the - button (integrator 4 Dec 2026: quiet, used rarely).
+           Segments from health zoom.digital_factors; active one from health; a click sends that factor. -->
+      <div class="joy-digital" *ngIf="digitalFactors?.length" [class.busy]="digitalBusy"
+           title="Digital zoom: bigger, not sharper. Goes back to 1× on any zoom or Home.">
+        <button type="button" *ngFor="let f of digitalFactors" class="seg"
+                [class.active]="f === digitalNow" [class.up]="f === digitalNow && f > 1"
+                [disabled]="digitalBusy" (click)="f !== digitalNow && specialZoom.emit(f)">{{ f }}&times;</button>
+      </div>
     </div>
 
     <div class="joy-side">
@@ -35,12 +43,12 @@
         <span class="k" title="Zoom rocker: zoom speed">ZOOM</span><span class="v">{{ pct(zoom) }}</span>
       </div>
       <button type="button" class="joy-stop" (click)="releaseAll(true)" title="Stop now (Esc)">STOP</button>
-      <!-- Special zoom (digital): one button, 1x -> 2x -> 4x -> 1x; label from health; hidden when the camera has none -->
+      <!-- Earlier (4 Dec 2026, first version): one full-width cycling button under STOP; replaced by the small
+           1x | 2x | 4x selector under the zoom - button (integrator: too much attention for something used rarely).
       <button type="button" class="joy-special" *ngIf="digitalFactors?.length"
-              [class.on]="digitalNow > 1" [disabled]="digitalBusy" (click)="specialZoom.emit()"
-              [title]="'Digital zoom on both pictures (the picture gets bigger, not sharper). Now ' + digitalNow + '×. Goes back to 1× by itself on any zoom change, track start or Home.'">
+              [class.on]="digitalNow > 1" [disabled]="digitalBusy" (click)="specialZoom.emit()" ...>
         SPECIAL ZOOM {{ digitalNow }}&times;
-      </button>
+      </button> -->
     </div>
   </div>
 

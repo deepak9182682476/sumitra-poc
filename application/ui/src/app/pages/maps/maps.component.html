@@ -225,7 +225,7 @@
                                                  (controlChange)="camControl = $event" (trackingStopped)="pollCamHealth()"
                                                  [lockOn]="!!camVisualLock"
                                                  [digitalFactors]="camDigitalFactors" [digitalNow]="camDigitalNow"
-                                                 [digitalBusy]="!!camBusy.digital" (specialZoom)="specialZoom()"></app-camera-joystick>
+                                                 [digitalBusy]="!!camBusy.digital" (specialZoom)="specialZoom($event)"></app-camera-joystick>
                             <!-- Laser rangefinder (guide v3.5 §4.12): one click = one fire; button off until the answer (1-2 s).
                                  The last value also comes from /health -> lrf.last_fire (survives a reload, shows another operator's fire). -->
                             <div class="ptz-fs-label fs-only">Laser rangefinder</div>
