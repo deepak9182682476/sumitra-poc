@@ -57,14 +57,25 @@ server_info.PEER_IP = server_info.INTEGRATOR_HOST;
 export const stream_urls = {
     // DAY: 'https://itms.gctp.in/stream?ip=10.0.207.190',   // earlier value, kept for reference
     // DAY: 'http://172.16.8.204:5004/stream?ip=192.168.3.197',   (earlier)
-    DAY: 'http://' + window.location.hostname + ':5004/stream?ip=192.168.3.197',             // camera 7003 (RTSP: plays in VLC, not in the app)
+    // DAY: 'http://' + window.location.hostname + ':5004/stream?ip=192.168.3.197',             // camera 7003 (RTSP: plays in VLC, not in the app)   (earlier: office camera)
+    // V1 (integrator review 4 Dec 2026): named sources in the streaming server's config.json.
+    //   eo  = AVGS50 day    rtsp://192.168.2.71:9001/video
+    //   ir  = AVGS50 IR     rtsp://192.168.2.71:9000/video
+    //   uav = UAV camera    rtsp://192.168.144.33:8554/live
+    // Testing with the recorded videos (MediaMTX on this laptop): use ?ip=eo-rec / ir-rec / uav-rec; the office camera is ?ip=office-day.
+    DAY: 'http://' + window.location.hostname + ':5004/stream?ip=eo',
+    // DAY: 'http://' + window.location.hostname + ':5004/stream?ip=eo-rec',   // test: recorded video as RTSP
     //DAY: 'http://' + window.location.hostname + ':5004/stream?ip=192.168.3.197', 
-    THERMAL: 'http://192.168.2.146:8091/thermal',            // thermal camera (earlier value)
+    // THERMAL: 'http://192.168.2.146:8091/thermal',            // thermal camera (earlier value)
+    THERMAL: 'http://' + window.location.hostname + ':5004/stream?ip=ir',   // V1: through the streaming server too
+    // THERMAL: 'http://' + window.location.hostname + ':5004/stream?ip=ir-rec',   // test
     // UAV: 'https://itms.gctp.in/stream?ip=10.0.207.190',      // drone camera (earlier value)
     // SDE UAV camera: rtsp://192.168.144.33:8554/live (ICD), played through the streaming server as MJPEG 1280x720.
     // To test with the recorded video instead, use ...?ip=uav-test
     // UAV: 'http://172.16.8.204:5004/stream?ip=192.168.144.33',   (earlier)
-    UAV: 'http://' + window.location.hostname + ':5004/stream?ip=192.168.144.33',
+    // UAV: 'http://' + window.location.hostname + ':5004/stream?ip=192.168.144.33',   (earlier key)
+    UAV: 'http://' + window.location.hostname + ':5004/stream?ip=uav',
+    // UAV: 'http://' + window.location.hostname + ':5004/stream?ip=uav-rec',   // test
     // DEMO_FEED: 'on'   = always show the animated DEMO video (for testing without cameras)
     //            'auto' = show the real link, switch to DEMO only if it fails to load
     //            'off'  = real links only

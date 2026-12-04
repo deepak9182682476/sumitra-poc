@@ -172,7 +172,19 @@ pm2 startup
 pm2 save
 ```
 
-### Option B: Using systemd Service (Linux)
+### Option B: Using systemd Service (Linux) — used on site (V7)
+The ready unit file is `streaming-gateway.service` in this folder (user `ubuntu`, folder
+`/home/ubuntu/Documents/Sunderban/bhuj_poc/streaming_server 1`, site config `config.site.json`,
+`Restart=always`, `RestartSec=2`, `KillMode=control-group` so FFmpeg stops with the server).
+Stop any pm2 / terminal copy first, then:
+```bash
+sudo cp "streaming-gateway.service" /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now streaming-gateway
+journalctl -u streaming-gateway -f
+```
+The generic example below is kept for reference.
+
 Create `/etc/systemd/system/streaming-gateway.service`:
 ```ini
 [Unit]
@@ -196,6 +208,35 @@ sudo systemctl enable streaming-gateway
 sudo systemctl start streaming-gateway
 sudo systemctl status streaming-gateway
 ```
+
+---
+
+## 🎞️ 7. Site config, SD / HD, NO VIDEO (integrator review, 4 Dec 2026)
+- `config.json` keeps every earlier entry (mock videos included) and adds the named sources
+  `eo`, `ir`, `uav`, `office-day` and the test keys `eo-rec`, `ir-rec`, `uav-rec`.
+- `config.site.json` is the site copy: `eo`, `ir`, `uav` only, `app_host` 0.0.0.0.
+  Start it with `python3 src/app.py --config config.site.json` (or `SG_CONFIG=config.site.json`).
+  Do not copy `test_api/` or `input_videos/` to the site.
+- `GET /stream?ip=<key>&q=sd|hd` (default sd). One FFmpeg / camera connection per source whatever is
+  shown: FFmpeg decodes at the camera's own size; SD (up to 720 lines, JPEG 80) and HD (native, JPEG 92)
+  are encoded in Python only while a client of that quality is connected (`sd_height`,
+  `sd_jpeg_quality`, `hd_jpeg_quality` in `video_stream`).
+- `/status` now also gives `native_size`, `sd_size`, `clients` per quality and `transport`; URLs are
+  shown with `<REDACTED>@` if they carry a login. The UI asks it every 2 s and shows NO VIDEO over a
+  picture whose source has had no frame for more than 3 s.
+- FFmpeg warnings/errors are in the log at WARNING (one line per 10 s per source, the rest counted).
+- RTSP: TCP first; after 3 failed connects UDP is tried once and kept while it works.
+
+### Testing without cameras (recorded videos as real RTSP, MediaMTX)
+```bash
+./mediamtx                                     # default config, RTSP on :8554
+ffmpeg -re -stream_loop -1 -i day.mp4     -c copy -f rtsp rtsp://127.0.0.1:8554/eo
+ffmpeg -re -stream_loop -1 -i thermal.mp4 -c copy -f rtsp rtsp://127.0.0.1:8554/ir
+ffmpeg -re -stream_loop -1 -i uav.mp4     -c copy -f rtsp rtsp://127.0.0.1:8554/uav
+```
+Then use `?ip=eo-rec` / `ir-rec` / `uav-rec` (config.ts has the test lines, commented).
+Count the server's own FFmpeg with `pgrep -fc "^ffmpeg .*rawvideo"` (anchored, so the shell running
+pgrep is not counted).
 
 ---
 

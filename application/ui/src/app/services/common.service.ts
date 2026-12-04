@@ -235,8 +235,14 @@ export class CommonService {
     let keyValue;
     if (getTranslationData) {
       let data = getTranslationData;
-      keyValue = data.trans[langKey][key];
+      // keyValue = data.trans[langKey][key];   (earlier: crashed if the language was missing)
+      keyValue = data.trans && data.trans[langKey] ? data.trans[langKey][key] : undefined;
+      // language without this word: use the English one
+      if (!keyValue && data.trans && data.trans["English"]) keyValue = data.trans["English"][key];
     }
+    // return keyValue;   (earlier: undefined until the translations arrive from the server, so the
+    //                     map's alarm search box showed the text "undefined")
+    if (!keyValue && key) keyValue = String(key).replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
     return keyValue;
   }
 

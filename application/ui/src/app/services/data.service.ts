@@ -347,6 +347,12 @@ export class DataService {
     return this.http.post(`${server_info.CAMERA_API}/lrf/fire`, {}).pipe(catchError(this.keepError));
   }
 
+  // Special zoom (digital 1x / 2x / 4x), guide v3.8 §4.13. Always both lenses so the two videos match.
+  // 200 {digital: {eo: {...}, ir: {...}}, digital_factors}; 400 bad factor / lens; 501 not_supported.
+  public cameraDigitalZoom(factor: number, lens: string = "both") {
+    return this.http.post(`${server_info.CAMERA_API}/zoom/digital`, { factor, lens }).pipe(catchError(this.keepError));
+  }
+
   public slewOnce(body: any) {
     return this.http.post(`${server_info.CAMERA_API}/ptz`, body).pipe(
       catchError(this.handleError)

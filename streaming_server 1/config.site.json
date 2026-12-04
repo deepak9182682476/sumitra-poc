@@ -1,0 +1,25 @@
+{
+    "_comment": "Site copy (V8): AVGS50 EO/IR and the UAV camera only, no mock videos. Start with: python3 src/app.py --config config.site.json",
+    "cameras": {
+        "connection_details": {
+            "eo": "rtsp://192.168.2.71:9001/video",
+            "ir": "rtsp://192.168.2.71:9000/video",
+            "uav": "rtsp://192.168.144.33:8554/live"
+        }
+    },
+    "video_stream": {
+        "width": 1280,
+        "height": 720,
+        "fps": 25,
+        "jpeg_quality": 85,
+        "sleep_interval_after_each_frame_of_recorded_videos": 0.04,
+        "connection_retry": true,
+        "sd_height": 720,
+        "sd_jpeg_quality": 80,
+        "hd_jpeg_quality": 92
+    },
+    "application": {
+        "app_host": "0.0.0.0",
+        "app_port": "5004"
+    }
+}

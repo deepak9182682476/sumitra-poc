@@ -83,25 +83,52 @@ export class TrackHistoryComponent implements OnInit, OnDestroy {
     }
   }
 
+  // Range / Track ID of the rows on screen (Alarm Log and pie titles, PDF). Set when the rows arrive, so the
+  // title never claims "last 1 hour" while the 24-hour rows are still shown.
+  logRangeText = "";
+  private logSeq = 0;          // only the newest request may fill the list (an older, slower one is ignored)
+  private logKey = "";         // range + Track ID of the rows on screen
+
+  private currentLogKey(): string {
+    return this.range + "|" + (this.range === "custom" ? this.from + "|" + this.to : "") + "|" + String(this.trackId || "").trim();
+  }
+
   loadLog(): void {
     const w = this.pieWindow();
     if (isNaN(w.f) || isNaN(w.t)) return;
+    const tid = String(this.trackId || "").trim();
+    const key = this.currentLogKey();
+    // Range or Track ID changed: drop the old rows at once (no old numbers under the new title while loading)
+    if (key !== this.logKey) {
+      this.logKey = key;
+      this.logRows = [];
+      this.logRangeText = "";
+      if (this.pieOpen) this.buildPie();
+    }
+    const seq = ++this.logSeq;
+    const rangeText = this.pieRangeText + (tid ? ", track " + tid : "");
     this.logLoading = true;
     this.logError = "";
     const params = { from: new Date(w.f).toISOString(), to: new Date(w.t).toISOString() };
+    const done = (rows: any[]) => {
+      // Track ID box filled: only that track's alarms (as the track list below)
+      this.logRows = tid ? rows.filter((r) => String(r.trackId) === tid) : rows;
+      this.logRangeText = rangeText;
+      if (this.pieOpen) this.buildPie();   // the pie uses the same rows
+    };
     this.http.get(this.alarmApi + "/action-log", { params }).subscribe(
       (res: any) => {
+        if (seq !== this.logSeq) return;   // a newer request was sent meanwhile
         this.logLoading = false;
         this.logLocalOnly = false;
-        this.logRows = this.buildLogRows((res && res.data) || [], w);
-        if (this.pieOpen) this.buildPie();   // the pie uses the same rows
+        done(this.buildLogRows((res && res.data) || [], w));
       },
       (err: any) => {
+        if (seq !== this.logSeq) return;
         this.logLoading = false;
         this.logLocalOnly = true;
         this.logError = err && err.status ? "Server error (" + err.status + ") reading the alarm log." : "Backend not reachable.";
-        this.logRows = this.buildLogRows([], w);   // still show what this browser recorded
-        if (this.pieOpen) this.buildPie();
+        done(this.buildLogRows([], w));   // still show what this browser recorded
       }
     );
   }
@@ -228,7 +255,7 @@ tr:nth-child(even) td{background:#f7f7f7}
 .footer{margin-top:14px;font-size:10px;color:#888}
 </style></head><body>
 <h2>SUMITRA - Alarm Log (${filterName})</h2>
-<div class="sub">Generated: ${new Date().toLocaleString()} &nbsp;|&nbsp; Range: ${esc(this.pieRangeText)} &nbsp;|&nbsp; Alarms: ${rowsIn.length}</div>
+<div class="sub">Generated: ${new Date().toLocaleString()} &nbsp;|&nbsp; Range: ${esc(this.logRangeText || this.pieRangeText)} &nbsp;|&nbsp; Alarms: ${rowsIn.length}</div>
 <table><thead><tr>${head.map((h) => "<th>" + h + "</th>").join("")}</tr></thead><tbody>${rows}</tbody></table>
 <div class="footer">SUMITRA Border Security System</div>
 </body></html>`;
@@ -394,7 +421,9 @@ tr:nth-child(even) td{background:#f7f7f7}
   } */
   refreshPie(): void {
     // read the Alarm Log rows again at most every 10 s; the pie is rebuilt from them every call
-    if (!this.logLoading && Date.now() - this.pieLastLoad > 10000) {
+    // (the 10 s re-read keeps the searched range: dates typed but not searched yet wait for Search, as the track list does)
+    const sameRange = !this.logKey || this.currentLogKey() === this.logKey;
+    if (!this.logLoading && sameRange && Date.now() - this.pieLastLoad > 10000) {
       this.pieLastLoad = Date.now();
       this.loadLog();
     }
@@ -412,6 +441,12 @@ tr:nth-child(even) td{background:#f7f7f7}
     this.pieUav = rows.filter((r) => r.uav).length;
     this.pieHome = rows.filter((r) => r.home).length;
     if (this.pieSelected && !this.pieCounts[this.pieSelected]) this.pieSelected = null;
+  }
+
+  // Click in the centre of the ring: back to all groups (same as "Clear" in the list header)
+  clearPieSelection(): void {
+    this.pieSelected = null;
+    this.pieHover = null;
   }
 
   selectSlice(key: string): void {
@@ -530,8 +565,14 @@ tr:nth-child(even) td{background:#f7f7f7}
     const from = new Date(this.from), to = new Date(this.to);
     if (isNaN(from.getTime()) || isNaN(to.getTime())) { this.error = "Please choose valid From / To times."; return; }
     if (from > to) { this.error = "From must be before To."; return; }
-    this.refreshPie();
-    if (this.logOpen) this.loadLog();
+    // this.refreshPie();
+    // if (this.logOpen) this.loadLog();   (earlier: the pie re-read the database at most every 10 s, so after
+    //                                      "Last 1 hour" it kept the 24-hour numbers until the next 10 s read)
+    // New range / Track ID: read the alarm log again now, for the pie and the Alarm Log
+    if (this.pieOpen || this.logOpen) {
+      this.pieLastLoad = Date.now();
+      this.loadLog();
+    }
     this.error = "";
     this.loading = true;
     this.selectedBar = null;

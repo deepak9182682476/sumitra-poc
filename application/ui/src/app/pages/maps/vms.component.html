@@ -29,6 +29,11 @@
           <i class="fa" [ngClass]="playing[i] ? 'fa-pause' : 'fa-play'"
              (click)="togglePlay(i)" [title]="playing[i] ? 'Pause' : 'Play'"
              *ngIf="f.url"></i>
+          <!-- V9: SD | HD only on the enlarged tile; the grid stays SD -->
+          <span class="vms-q" *ngIf="enlargedIdx === i && canHd(i) && playing[i]" title="Picture quality: SD = up to 720 lines, HD = the camera's full size">
+            <button class="seg" [class.active]="hdIdx !== i" (click)="hdIdx = -1">SD</button>
+            <button class="seg" [class.active]="hdIdx === i" (click)="hdIdx = i">HD</button>
+          </span>
           <i class="fa" [ngClass]="enlargedIdx === i ? 'fa-compress' : 'fa-expand'"
              (click)="enlarge(i)" [title]="enlargedIdx === i ? 'Back to grid' : 'Enlarge'"></i>
         </span>
@@ -36,7 +41,10 @@
       <div class="vms-tile-body">
         <!-- MJPEG stream (existing cameras) -->
         <ng-container *ngIf="f.type === 'mjpeg'">
-          <img *ngIf="f.url && playing[i]" class="vms-feed" [src]="f.url" (error)="onFeedError(i)" [style.visibility]="errors[i] ? 'hidden' : null" />
+          <!-- <img *ngIf="f.url && playing[i]" class="vms-feed" [src]="f.url" ...>   (earlier: always SD) -->
+          <img *ngIf="f.url && playing[i]" class="vms-feed" [src]="tileUrl(i)" (error)="onFeedError(i)" [style.visibility]="errors[i] ? 'hidden' : null" [class.no-video-dim]="videoHealth.isDown(f.url)" />
+          <!-- V5: feed stopped; the last frame stays underneath, dimmed -->
+          <div class="vms-no-video" *ngIf="f.url && playing[i] && !errors[i] && videoHealth.isDown(f.url)">NO VIDEO</div>
         </ng-container>
         <!-- HLS stream (via MediaMTX) -->
         <ng-container *ngIf="f.type === 'hls'">

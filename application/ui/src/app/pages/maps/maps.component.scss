@@ -2408,7 +2408,9 @@ app-sidebar ng-scrollbar {
   flex-wrap: wrap;
   row-gap: 6px;
   .video-icons { margin-left: auto; }
-  .fs-top-line { display: flex; order: 3; flex: 1 1 100%; gap: 14px; align-items: baseline; }
+  /* .fs-top-line { display: flex; order: 3; flex: 1 1 100%; gap: 14px; align-items: baseline; }   (earlier: one line;
+     with the model tag and a TRACK line it ran past the right edge) */
+  .fs-top-line { display: flex; flex-wrap: wrap; order: 3; flex: 1 1 100%; column-gap: 14px; row-gap: 4px; align-items: baseline; min-width: 0; }
 }
 .video-sec:fullscreen > .panel-header .fs-top {
   display: inline;
@@ -2448,4 +2450,117 @@ app-sidebar ng-scrollbar {
   .lrf-fire { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; }
   .lrf-fire i { margin: 0; }
   .lrf-val { flex: 1 1 100%; margin-left: 0; white-space: normal; }
+}
+
+/* tracker buttons while their call is on its way (one click = one call) */
+.ptz-mini-btn:disabled, .fs-big-btn:disabled, .uav-btn:disabled { opacity: 0.5; cursor: wait; }
+
+/* Camera model label (G5) and controls this camera model does not have (G1 / G2) */
+.cam-model {
+  margin-right: 6px;
+  padding: 0 4px;
+  border: 1px solid #3a4652;
+  border-radius: 3px;
+  font-size: 8px;
+  color: #9aa7b3;
+  white-space: nowrap;
+}
+.video-sec:fullscreen > .panel-header .cam-model.fs-top { font-size: 12px; padding: 1px 6px; }
+.panel-header .hdr-action.na i { opacity: 0.3; cursor: not-allowed; }
+.fs-big-btn:disabled[title^="Not supported"], .ptz-mini-btn:disabled[title^="Not supported"] { cursor: not-allowed; }
+
+/* Greyed buttons look greyed in every state (integrator check 4 Dec 2026: a greyed Auto acq. button kept the
+   blue hover / focus border, so one of the pair looked active). No hover, focus or click highlight while disabled. */
+.ptz-mini-btn:disabled, .fs-big-btn:disabled, .uav-btn:disabled {
+  outline: none !important;
+  box-shadow: none !important;      /* (the tooltip "Not supported by the ..." still shows on hover) */
+}
+.ptz-mini-btn:disabled, .ptz-mini-btn:disabled:hover, .ptz-mini-btn:disabled:focus { border-color: #666 !important; }
+.video-sec:fullscreen .ptz-mini-btn:disabled, .video-sec:fullscreen .ptz-mini-btn:disabled:hover, .video-sec:fullscreen .ptz-mini-btn:disabled:focus,
+.video-sec:fullscreen .fs-big-btn:disabled:not(.go), .video-sec:fullscreen .fs-big-btn:disabled:not(.go):hover, .video-sec:fullscreen .fs-big-btn:disabled:not(.go):focus,
+.video-sec:fullscreen .uav-btn:disabled, .video-sec:fullscreen .uav-btn:disabled:hover, .video-sec:fullscreen .uav-btn:disabled:focus {
+  border-color: #3a4652 !important;
+  background: #232b34 !important;
+}
+
+/* Fly To + Altitude fold line (small panel and full screen) */
+.uav-fold {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  margin: 4px 0 2px;
+  padding: 2px 0;
+  border: 0;
+  border-top: 1px solid #2a343e;
+  background: transparent;
+  color: #9aa7b3;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+  i { width: 8px; }
+  &:hover { color: #e6edf3; }
+  &.open { color: #cfd8dc; }
+}
+.video-sec:fullscreen > .uav-ctl .uav-fold {
+  margin-top: 8px;
+  padding: 10px 0 2px;
+  font-size: 11px;
+  letter-spacing: 1.2px;
+  i { width: 12px; font-size: 14px; }
+}
+
+/* full screen: LOCK ON tag on the top line, same amber as in the PTZ bar */
+.video-sec:fullscreen > .panel-header .cam-lock-chip.fs-top { color: #ffb300; font-weight: 600; }
+
+/* ---- streaming review 4 Dec 2026: V6 whole picture, V5 NO VIDEO, V9 SD | HD ---- */
+/* V6: the Slew picture keeps its own shape (no cropping); the UAV picture already did */
+#slew-ti-video, #slew-demo-canvas { object-fit: contain !important; background: #000; }
+
+/* V5: feed stopped - last frame stays underneath, dimmed */
+img.video-tag.no-video-dim { opacity: 0.35; }
+.video-wrapper .no-video {
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;          /* clicks still reach the picture (UAV click-to-track) */
+  z-index: 9;
+  color: #ff6b6b;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-shadow: 0 0 4px #000, 0 0 8px #000;
+}
+.video-sec:fullscreen .video-wrapper .no-video { font-size: 30px; letter-spacing: 4px; }
+
+/* V9: SD | HD - small segmented selector next to Day / Thermal (same look as 1x | 2x | 4x) */
+.feed-toggle .feed-q {
+  display: flex;
+  margin-left: 6px;
+  border: 1px solid #3a4652;
+  border-radius: 3px;
+  overflow: hidden;
+  button.seg {
+    background: rgba(13, 17, 23, 0.7);
+    color: #8a99a6;
+    border: 0;
+    border-left: 1px solid #3a4652;
+    border-radius: 0;
+    font-size: 8px;
+    padding: 2px 5px;
+    line-height: 1.4;
+    &:first-child { border-left: 0; }
+    &:hover { color: #e6edf3; }
+    &.active { background: #2e4152; color: #e6edf3; font-weight: 600; border-color: #3a4652; }
+  }
+}
+.video-sec:fullscreen .feed-toggle .feed-q {
+  margin-left: 10px;
+  border-radius: 4px;
+  button.seg { height: 34px; padding: 0 12px; font-size: 12px; }
 }

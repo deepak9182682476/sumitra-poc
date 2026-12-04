@@ -47,6 +47,7 @@ import { ActivatedRoute, Router } from "@angular/router";
 import { DiagnosticsService } from "src/app/services/diagnostics.service";
 import { AlarmDataService } from '../../shared/alarm-data.service';
 import { server_info, stream_urls } from "../../../config/config";
+import { VideoHealth } from "./video-health";
 
 const CustomGeoJson = require("geojson");
 
@@ -66,7 +67,13 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   };
   modeSubscription: Subscription;
   enableUAVModal = false;
-  enableVideo = false;
+  // enableVideo = false;   (earlier: plain field) V9: closing the Slew window puts its picture back to SD
+  private _enableVideo = false;
+  get enableVideo(): boolean { return this._enableVideo; }
+  set enableVideo(v: boolean) {
+    this._enableVideo = v;
+    if (!v) this.slewHd = false;
+  }
   isPtzExpanded = false;
   enableUavVideo = false;
   //uavStreamUrl = 'http://192.168.2.146:8091/uav';
@@ -76,7 +83,22 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   //slewDayUrl = 'http://192.168.2.146:8091/';
   slewDayUrl = stream_urls.DAY;
   slewThermalUrl = stream_urls.THERMAL;
-  get slewFeedUrl(): string { return this.isThermalFeed ? this.slewThermalUrl : this.slewDayUrl; }
+  // get slewFeedUrl(): string { return this.isThermalFeed ? this.slewThermalUrl : this.slewDayUrl; }
+  // V9: SD | HD for the Slew picture. HD = camera's full size at higher JPEG quality, from the
+  // streaming server's same camera connection (&q=hd). Only for links through the streaming server.
+  slewHd = false;
+  get slewFeedUrl(): string {
+    const url = this.isThermalFeed ? this.slewThermalUrl : this.slewDayUrl;
+    return this.slewHd && this.slewCanHd ? url + "&q=hd" : url;
+  }
+  get slewCanHd(): boolean {
+    return !!VideoHealth.parse(this.isThermalFeed ? this.slewThermalUrl : this.slewDayUrl);
+  }
+  // V5: NO VIDEO over the Slew / UAV picture when its feed stops (asks the streaming server /status every 2 s)
+  videoHealth = new VideoHealth(() => [
+    this.enableVideo && !this.useDemoFeed("slew") ? this.slewFeedUrl : "",
+    this.enableUavVideo && !this.useDemoFeed("uav") ? this.uavStreamUrl : "",
+  ]);
   isSlewPopupEnabled = true; // *** thermal
   isCameraPopupEnabled = false; // *** thermal
   enableCameraVideo = false;
@@ -435,6 +457,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnInit(): void {
     this.startCamHealth();
+    this.videoHealth.start();   // V5 NO VIDEO (does nothing while no picture is open)
     /* var mousePosition = new MousePosition({
       coordinateFormat: createStringXY(7),
       projection: 'EPSG:4326',
@@ -2986,6 +3009,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       (h: any) => { this.camHealthBusy = false;
                     this.camHealth = h; this.camLink = "up"; this.camControl = h && h.control ? h.control : this.camControl;
                     this.noticeAutoStop("cam", "Camera", h && h.tracking && h.tracking.last_auto_stop);
+                    this.camCheckModel(h);
                     this.applyLrfHealth(h); },
       () => { this.camHealthBusy = false; this.camHealth = null; this.camLink = "down"; }
     );
@@ -3059,6 +3083,12 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     const d = t && typeof t.distance_m === "number" ? t.distance_m : null;
     return d === null ? "" : this.metres(d);
   }
+  // Tooltip of the TRACK line: how the radar measures range (health -> radar_range_mode, guide v3.7 item 24; display only)
+  get camTrackTitle(): string {
+    const m = this.camHealth && this.camHealth.radar_range_mode;
+    const how = m === "slant" ? " (slant distance from the radar)" : m === "ground" ? " (ground distance from the radar)" : " (distance from the radar)";
+    return "Camera is following this radar track" + how;
+  }
   // 2203 -> "2 203 m" (thin-space thousands, as in the integrator's examples)
   metres(v: number): string {
     return String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " m";
@@ -3091,7 +3121,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   fireLrf(): void {
-    if (this.lrfBusy || !this.lrfFireEnabled) return;
+    if (this.lrfBusy || !this.lrfFireEnabled || !this.camCanFire) return;
     this.lrfBusy = true;
     this.lrfMsg = "";
     this.dataService.cameraLrfFire().subscribe(
@@ -3107,6 +3137,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
         const b = (err && err.error) || {};
         const st = err && err.status;
         if (st === 403) { this.lrfFireEnabled = false; this.showLrfMsg("LRF fire off"); return; }
+        if (this.camMark501("lrf_fire", err)) return;   // G2: this camera model has no LRF fire
         if (st === 429) { this.showLrfMsg("Wait " + (b.retry_after_s != null ? b.retry_after_s : 2) + " s"); return; }
         if (st === 502 || st === 504) {
           // a checked, invalid result: also kept as the last result (as /health -> lrf.last_fire will show)
@@ -3183,6 +3214,11 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     const h = this.camHealth;
     return h && h.visual_lock && h.visual_lock.commanded ? String(h.visual_lock.commanded) : null;
   }
+  /** picture the camera's tracker was last told to use: "EO" / "IR" (health -> visual_lock.video), "" if not given */
+  get camLockVideo(): string {
+    const v = this.camHealth && this.camHealth.visual_lock && this.camHealth.visual_lock.video;
+    return v === "eo" || v === "ir" ? v.toUpperCase() : "";
+  }
   get camHealthTitle(): string {
     const h = this.camHealth;
     if (!h) return "Camera server " + (this.camLink === "down" ? "not reachable" : "");
@@ -3229,9 +3265,28 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.toastr.error(this.apiErrorText(err, "Drone server", (server_info as any).DRONE_API));
   }
   // onOk (optional): run when the drone server accepted the command
-  private droneCall(obs: any, okMsg: string, onOk?: () => void) {
+  // One call per click (2 Dec 2026): with a key, a second click while the first call is on its way, or within 1 s,
+  // is ignored. The panel greys those buttons (uavBusy[key]); RTL is never greyed (guide v3.5 §7.2: RTL always enabled),
+  // only a repeat inside that moment is dropped.
+  uavBusy: { [k: string]: boolean } = {};
+
+  // Fly To + Altitude section: folded by default, opened by a click; remembered per browser (a convenience only)
+  uavFlyOpen = (() => { try { return localStorage.getItem("c2.uav.flyOpen") === "1"; } catch (e) { return false; } })();
+  toggleUavFly(): void {
+    this.uavFlyOpen = !this.uavFlyOpen;
+    try { localStorage.setItem("c2.uav.flyOpen", this.uavFlyOpen ? "1" : "0"); } catch (e) { /* storage blocked: still works for this page */ }
+  }
+  private droneCall(obs: any, okMsg: string, onOk?: () => void, key?: string) {
+    if (key && this.uavBusy[key]) return;
+    let free = () => {};
+    if (key) {
+      this.uavBusy[key] = true;
+      const t0 = Date.now();
+      free = () => setTimeout(() => (this.uavBusy[key] = false), Math.max(0, 1000 - (Date.now() - t0)));
+    }
     obs.subscribe(
       (res: any) => {
+        free();
         if (res && res.status === "error") { this.toastr.error(res.message || "Drone server returned an error"); return; }
         // /fly_track: accepted, but no fresh radar position yet -> the drone leaves when the next radar packet arrives
         if (res && res.immediate_send === false) {
@@ -3242,7 +3297,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
         this.droneOk(okMsg);
         if (onOk) onOk();
       },
-      (err: any) => this.droneFail(err)
+      (err: any) => { free(); this.droneFail(err); }
     );
   }
 
@@ -3261,7 +3316,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       this.setUavMission(this.missionForTrack(id));
       return;
     }
-    this.droneCall(this.dataService.droneFlyTrack(id), "Drone pursuing track " + id, () => this.setUavMission(this.missionForTrack(id)));
+    this.droneCall(this.dataService.droneFlyTrack(id), "Drone pursuing track " + id, () => this.setUavMission(this.missionForTrack(id)), "pursue");
   }
 
   // ---- Which alarm / track the UAV was sent to: label on the UAV window + highlighted alarm card ----
@@ -3289,7 +3344,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       console.log("DEMO: flying to " + lat.toFixed(5) + ", " + lon.toFixed(5));
       return;
     }
-    this.droneCall(this.dataService.droneFlyTo(lat, lon, isNaN(alt) ? undefined : alt), "Drone flying to " + lat.toFixed(5) + ", " + lon.toFixed(5));
+    this.droneCall(this.dataService.droneFlyTo(lat, lon, isNaN(alt) ? undefined : alt), "Drone flying to " + lat.toFixed(5) + ", " + lon.toFixed(5), undefined, "flyto");
   }
 
   // 3. Set mission altitude (POST /set_altitude, 0-5000 m)
@@ -3298,7 +3353,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     const alt = Number(this.uavCtl.setAlt);
     if (isNaN(alt) || alt < 0 || alt > 5000) { this.toastr.warning("Altitude must be 0 - 5000 m."); return; }
     if (this.droneDemo) { this.demoDroneAlt = alt; console.log("DEMO: altitude set to " + alt + " m"); return; }
-    this.droneCall(this.dataService.droneSetAltitude(alt), "Altitude set to " + alt + " m");
+    this.droneCall(this.dataService.droneSetAltitude(alt), "Altitude set to " + alt + " m", undefined, "altitude");
   }
 
   // The radar re-used a track id for a new target. The old alarm stays (as "<id>@<start time>") in the list;
@@ -3343,17 +3398,19 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       console.log("DEMO: no position for track " + id + " - start a target in Manual Input.");
       return;
     }
-    this.droneCall(this.dataService.droneFlyTrack(id), "UAV assigned - pursuing track " + id, () => this.setUavMission(mission));
+    // same key as the Pursue button: the alarm card and the panel cannot send it twice in a row
+    this.droneCall(this.dataService.droneFlyTrack(id), "UAV assigned - pursuing track " + id, () => this.setUavMission(mission), "pursue");
   }
 
   // 4. Return to launch (POST /rtl)
   uavRtl() {
     if (this.droneDemo) { this.stopDemoPursuit(); this.returnSimUavHome(); console.log("DEMO: returning to launch"); this.setUavMission(null); return; }
+    // key "rtl": a double click inside 1 s is sent once; the RTL button itself is never greyed
     this.droneCall(this.dataService.droneRtl(), "Drone returning to launch", () => {
       this.setUavMission(null);
       this.uavTrackingActive = false;   // RTL stops visual tracking first (integrator spec 3)
       this.lastUavTarget = null;
-    });
+    }, "rtl");
   }
 
   // ---------- Detection mode: on / off switch, only the operator turns it off ----------
@@ -3600,7 +3657,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.droneDemo) { this.stopDemoPursuit(); this.stopSimUav(); console.log("DEMO: stopped, holding position"); return; }
     this.droneCall(this.dataService.droneStopTracking(), "Tracking stopped - drone holding position", () => {
       if (this.uavMission && this.uavMission.mode !== "visual") this.setUavMission(null);   // no longer flying to that alarm
-    });
+    }, "stop");
   }
 
   // ---------- SDE ICD target tracking state (from the backend: TRACK_STATUS_ACK / DETECTION_STATUS_ACK) ----------
@@ -3658,11 +3715,12 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   uavStopTargetTracking() {
     if (this.droneDemo) { this.uavTrackingActive = false; this.lastUavTarget = null; console.log("DEMO: target tracking stopped"); return; }
     // drone_api: POST /visual_track/stop -> the drone loiters where it is (no RTL, no radar pursuit)
+    if (this.uavBusy.vstop) return;   // a second click while the first stop is on its way
     this.droneCall(this.dataService.uavStopTargetTracking(), "Visual tracking stopped - drone holding position", () => {
       this.uavTrackingActive = false;
       this.uavAutoMode = this.uavIcdMode ? this.uavAutoMode : "IDLE";
       this.lastUavTarget = null;
-    });
+    }, "vstop");
     if (this.uavIcdMode) { this.uavTrackingActive = false; this.lastUavTarget = null; }
   }
 
@@ -5188,26 +5246,35 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.commonService.enableFullScreen(elem);
   }
   manualTrack(type): void {
+    if (this.camNotSupported("manual_lock")) return;   // G1: camera model without a visual tracker (AVGS30)
     if (this.camDemo("MANUAL LOCK", "Manual lock")) return;
-    let body = {
-      mode: "manual_lock"          // Add the IP to the body
+    // let body = {
+    //   mode: "manual_lock"          // Add the IP to the body
+    // };   (earlier: no picture, so the camera always locked on EO)
+    // G3 (guide v3.6 §4.5): lock in the picture the operator is watching (same lens as the joystick)
+    let body: any = {
+      mode: "manual_lock",
+      video: this.camVideo
     };
-    this.dataService.doAutoTrack(body).subscribe(
-      (res: any) => this.camOk("Manual lock sent", res),
-      (err) => this.camFail(err)
-    );
+    // this.dataService.doAutoTrack(body).subscribe(   (earlier: no guard against a double click)
+    //   (res: any) => this.camOk("Manual lock sent", res),
+    //   (err) => this.camFail(err)
+    // );
+    this.camOnce("manual_lock", this.dataService.doAutoTrack(body), "Manual lock sent");
 
   }
 
   cancelTrack(type): void {
+    if (this.camNotSupported("cancel")) return;
     if (this.camDemo("TRACK CANCELLED", "Track cancelled")) return;
     let body = {
       mode: "cancel"
     };
-    this.dataService.doAutoTrack(body).subscribe(
-      (res: any) => this.camOk("Track cancelled", res),
-      (err) => this.camFail(err)
-    );
+    // this.dataService.doAutoTrack(body).subscribe(   (earlier: no guard against a double click)
+    //   (res: any) => this.camOk("Track cancelled", res),
+    //   (err) => this.camFail(err)
+    // );
+    this.camOnce("cancel", this.dataService.doAutoTrack(body), "Track cancelled");
 
     //kkl documented
     // this.dataService.returnCameraHome().subscribe(
@@ -5249,10 +5316,11 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       let body = {
         track_id: trackNo
       };
-      this.dataService.startContinuousTrack(body).subscribe(
-        (res: any) => this.camOk("Tracking started for track " + body.track_id, res),
-        (err) => this.camFail(err)
-      );
+      // this.dataService.startContinuousTrack(body).subscribe(   (earlier: no guard against a double click)
+      //   (res: any) => this.camOk("Tracking started for track " + body.track_id, res),
+      //   (err) => this.camFail(err)
+      // );
+      this.camOnce("start", this.dataService.startContinuousTrack(body), "Tracking started for track " + body.track_id);
 
       // this.activeSlewAlarm.acknowledged_cleared = 9; // Slew TI Started
       // this.alarmService.acknowledgeClearAlarms(this.activeSlewAlarm).subscribe(
@@ -5273,10 +5341,11 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!this.needSlewAlarm("Stop Tracking")) return;
     if (this.camDemo("TRACKING STOPPED", "Tracking stopped")) return;
     if (this.activeSlewAlarm) {
-      this.dataService.stopContinuousTrack().subscribe(
-        (res: any) => this.camOk("Tracking stopped", res),
-        (err) => this.camFail(err)
-      );
+      // this.dataService.stopContinuousTrack().subscribe(   (earlier: no guard against a double click)
+      //   (res: any) => this.camOk("Tracking stopped", res),
+      //   (err) => this.camFail(err)
+      // );
+      this.camOnce("stop", this.dataService.stopContinuousTrack(), "Tracking stopped");
 
       // this.activeSlewAlarm.acknowledged_cleared = 10; // Slew TI Stopped
       // this.alarmService.acknowledgeClearAlarms(this.activeSlewAlarm).subscribe(
@@ -5296,10 +5365,11 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   returnHome(type): void {
     if (this.camDemo("RETURNING HOME", "Camera returning home")) return;
     {
-      this.dataService.returnCameraHome().subscribe(
-        (res: any) => this.camOk("Camera returning home", res),
-        (err) => this.camFail(err)
-      );
+      // this.dataService.returnCameraHome().subscribe(   (earlier: no guard against a double click)
+      //   (res: any) => this.camOk("Camera returning home", res),
+      //   (err) => this.camFail(err)
+      // );
+      this.camOnce("home", this.dataService.returnCameraHome(), "Camera returning home");
 
       // this.activeSlewAlarm.acknowledged_cleared = 10; // Slew TI Stopped
       // this.alarmService.acknowledgeClearAlarms(this.activeSlewAlarm).subscribe(
@@ -5402,6 +5472,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.trailTimer) { clearInterval(this.trailTimer); this.trailTimer = null; }
     if (this.headerToolsTimer) { clearInterval(this.headerToolsTimer); this.headerToolsTimer = null; }
     this.stopCamHealth();
+    this.videoHealth.stop();
     this.stopDemoFeeds();
     this.stopUavPolling();
     this.stopDemoPursuit();
@@ -6116,13 +6187,120 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   // Camera's own visual tracker: automatic target acquisition (spec: /tracker auto_start | auto_stop)
+  // Camera tracker buttons (Auto acq. Start / Stop, Manual lock, Cancel track): one click = one call.
+  // The button stays off until the camera answers, and at least 1 s (integrator, simulator test 2 Dec 2026:
+  // Auto acq. Start was sent twice within a second).
+  camBusy: { [k: string]: boolean } = {};
+  private camOnce(key: string, call: any, okText: string) {
+    if (this.camBusy[key]) return;
+    this.camBusy[key] = true;
+    const t0 = Date.now();
+    const free = () => setTimeout(() => (this.camBusy[key] = false), Math.max(0, 1000 - (Date.now() - t0)));
+    call.subscribe(
+      (res: any) => { free(); this.camOk(okText, res); },
+      // (err: any) => { free(); this.camFail(err); }   (earlier)
+      (err: any) => { free(); if (!this.camMark501(key, err)) this.camFail(err); }
+    );
+  }
+
+  // ---------- Camera model and what it can do (guide v3.6 items 19-22, §3.2, §4.10) ----------
+  // G1: grey a control whose capability is missing in GET /health -> capabilities (absent list = older
+  //     integrator = everything supported). G2: a 501 answer greys that control too (message shown once, no retry).
+  // Radar tracking, joystick, zoom and home are never greyed by this.
+  camUnsupported: { [cap: string]: string } = {};   // capability -> message from a 501 answer
+  private camUnsupportedModel = "";
+  private readonly camCapOf: { [key: string]: string } = {
+    manual_lock: "manual_lock", cancel: "manual_lock", auto_start: "auto_acquisition", auto_stop: "auto_acquisition", lrf_fire: "lrf_fire",
+    digital: "digital_zoom",
+  };
+  get camModel(): string {
+    const m = this.camHealth && this.camHealth.camera_model;
+    return typeof m === "string" && m ? m.toUpperCase() : "";
+  }
+  /** the lens the operator is watching ("eo" Day / "ir" Thermal), as sent with /joystick */
+  get camVideo(): string { return this.isThermalFeed ? "ir" : "eo"; }
+  camHas(cap: string): boolean {
+    if (this.camUnsupported[cap]) return false;
+    const caps = this.camHealth && this.camHealth.capabilities;
+    return Array.isArray(caps) ? caps.indexOf(cap) !== -1 : true;
+  }
+  get camCanLock(): boolean { return this.camHas("manual_lock"); }
+  get camCanAuto(): boolean { return this.camHas("auto_acquisition"); }
+  get camCanFire(): boolean { return this.camHas("lrf_fire"); }
+  camNaTitle(cap: string): string {
+    return this.camUnsupported[cap] || ("Not supported by the " + (this.camModel || "camera"));
+  }
+  /** header icons are not buttons: a click on a greyed one only explains why */
+  private camNotSupported(key: string): boolean {
+    const cap = this.camCapOf[key];
+    if (!cap || this.camHas(cap)) return false;
+    this.toastr.warning(this.camNaTitle(cap), "", { timeOut: 3000, preventDuplicates: true } as any);
+    return true;
+  }
+  /** 501 not_supported: remember it for this camera model, show its message once (amber), no retry */
+  private camMark501(key: string, err: any): boolean {
+    if (!err || err.status !== 501) return false;
+    const b = err.error || {};
+    const cap = this.camCapOf[key] || b.function || key;
+    const first = !this.camUnsupported[cap];
+    this.camUnsupported[cap] = b.message || ("Not supported by the " + (String(b.model || this.camModel || "camera")).toUpperCase());
+    if (first) this.toastr.warning(this.camUnsupported[cap], "", { timeOut: 5000 });
+    return true;
+  }
+  // ---------- Special zoom: digital 1x / 2x / 4x (guide v3.8 items 25-27, §4.13) ----------
+  // One button that cycles through health zoom.digital_factors. Label and highlight from health only:
+  // the integrator puts it back to 1x by itself on any optical zoom change, band change, track start, /ptz, Home.
+  get camDigitalFactors(): number[] {
+    const z = this.camHealth && this.camHealth.zoom;
+    const f = z && Array.isArray(z.digital_factors) ? z.digital_factors.filter((x: any) => typeof x === "number") : [];
+    return this.camUnsupported["digital_zoom"] ? [] : f;   // 501: hide the button
+  }
+  get camDigitalNow(): number {
+    const z = (this.camHealth && this.camHealth.zoom) || {};
+    const n = (v: any) => (typeof v === "number" && v > 0 ? v : 1);
+    return Math.max(n(z.eo_digital), n(z.ir_digital));
+  }
+  // specialZoom(): void {   (earlier: one button that cycled 1x -> 2x -> 4x -> 1x)
+  //   const f = this.camDigitalFactors;
+  //   if (!f.length || this.camBusy.digital) return;
+  //   const i = f.indexOf(this.camDigitalNow);
+  //   const next = i === -1 ? f[0] : f[(i + 1) % f.length];
+  // Now: a 1x | 2x | 4x selector; a click sends that factor directly (skipped if it is already the active one)
+  specialZoom(factor: number): void {
+    const f = this.camDigitalFactors;
+    if (!f.length || this.camBusy.digital || f.indexOf(factor) === -1 || factor === this.camDigitalNow) return;
+    const next = factor;
+    this.camBusy.digital = true;
+    this.dataService.cameraDigitalZoom(next, "both").subscribe(
+      () => { this.camBusy.digital = false; this.pollCamHealth(); },   // label follows health, not this click
+      (err: any) => {
+        this.camBusy.digital = false;
+        if (this.camMark501("digital", err)) return;                   // camera without digital zoom: hide the button
+        if (err && err.status === 400) console.error("Special zoom: camera answered 400 (UI sent a factor it does not list)", err.error);
+        this.camFail(err);
+      }
+    );
+  }
+
+  /** a different camera model was swapped in: forget the 501s of the old one */
+  private camCheckModel(h: any) {
+    const m = h && typeof h.camera_model === "string" ? h.camera_model : "";
+    if (m && m !== this.camUnsupportedModel) { this.camUnsupportedModel = m; this.camUnsupported = {}; }
+  }
+
   autoAcquire(start: boolean) {
+    if (this.camNotSupported(start ? "auto_start" : "auto_stop")) return;
     const mode = start ? "auto_start" : "auto_stop";
     if (this.camDemo(start ? "AUTO ACQUIRE" : "AUTO ACQUIRE OFF", start ? "automatic acquisition started" : "automatic acquisition stopped")) return;
-    this.dataService.doAutoTrack({ mode }).subscribe(
-      (res: any) => this.camOk(start ? "Automatic acquisition started" : "Automatic acquisition stopped", res),
-      (err) => this.camFail(err)
-    );
+    // this.dataService.doAutoTrack({ mode }).subscribe(   (earlier: a quick double click sent it twice)
+    //   (res: any) => this.camOk(start ? "Automatic acquisition started" : "Automatic acquisition stopped", res),
+    //   (err) => this.camFail(err)
+    // );
+    // this.camOnce(start ? "auto_start" : "auto_stop", this.dataService.doAutoTrack({ mode }), ...   (earlier: no picture)
+    // G3: Auto acq. start searches in the picture the operator is watching; stop needs no picture
+    const body: any = start ? { mode, video: this.camVideo } : { mode };
+    this.camOnce(start ? "auto_start" : "auto_stop", this.dataService.doAutoTrack(body),
+                 start ? "Automatic acquisition started" : "Automatic acquisition stopped");
   }
 
   // demo display of the manual camera move
