@@ -2466,3 +2466,17 @@ app-sidebar ng-scrollbar {
 .video-sec:fullscreen > .panel-header .cam-model.fs-top { font-size: 12px; padding: 1px 6px; }
 .panel-header .hdr-action.na i { opacity: 0.3; cursor: not-allowed; }
 .fs-big-btn:disabled[title^="Not supported"], .ptz-mini-btn:disabled[title^="Not supported"] { cursor: not-allowed; }
+
+/* Greyed buttons look greyed in every state (integrator check 4 Dec 2026: a greyed Auto acq. button kept the
+   blue hover / focus border, so one of the pair looked active). No hover, focus or click highlight while disabled. */
+.ptz-mini-btn:disabled, .fs-big-btn:disabled, .uav-btn:disabled {
+  outline: none !important;
+  box-shadow: none !important;      /* (the tooltip "Not supported by the ..." still shows on hover) */
+}
+.ptz-mini-btn:disabled, .ptz-mini-btn:disabled:hover, .ptz-mini-btn:disabled:focus { border-color: #666 !important; }
+.video-sec:fullscreen .ptz-mini-btn:disabled, .video-sec:fullscreen .ptz-mini-btn:disabled:hover, .video-sec:fullscreen .ptz-mini-btn:disabled:focus,
+.video-sec:fullscreen .fs-big-btn:disabled:not(.go), .video-sec:fullscreen .fs-big-btn:disabled:not(.go):hover, .video-sec:fullscreen .fs-big-btn:disabled:not(.go):focus,
+.video-sec:fullscreen .uav-btn:disabled, .video-sec:fullscreen .uav-btn:disabled:hover, .video-sec:fullscreen .uav-btn:disabled:focus {
+  border-color: #3a4652 !important;
+  background: #232b34 !important;
+}

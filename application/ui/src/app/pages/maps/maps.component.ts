@@ -3060,6 +3060,12 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     const d = t && typeof t.distance_m === "number" ? t.distance_m : null;
     return d === null ? "" : this.metres(d);
   }
+  // Tooltip of the TRACK line: how the radar measures range (health -> radar_range_mode, guide v3.7 item 24; display only)
+  get camTrackTitle(): string {
+    const m = this.camHealth && this.camHealth.radar_range_mode;
+    const how = m === "slant" ? " (slant distance from the radar)" : m === "ground" ? " (ground distance from the radar)" : " (distance from the radar)";
+    return "Camera is following this radar track" + how;
+  }
   // 2203 -> "2 203 m" (thin-space thousands, as in the integrator's examples)
   metres(v: number): string {
     return String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " m";

@@ -159,7 +159,7 @@
                             <span class="cam-pos-chip fs-top" *ngIf="camPosShow" [title]="camPosTitle">
                               PAN <b>{{ camPanText }}</b>&nbsp; TILT <b [class.limit]="camTiltLimit">{{ camTiltText }}</b><span class="sent" *ngIf="camPosSent"> (sent)</span>
                             </span>
-                            <span class="cam-track-chip fs-top" *ngIf="camLink === 'up' && camTrackingTrackId !== null" title="Camera is following this radar track (distance from the radar)">TRACK {{ camTrackingTrackId }}<ng-container *ngIf="camTrackDistText"> &middot; {{ camTrackDistText }}</ng-container></span>
+                            <span class="cam-track-chip fs-top" *ngIf="camLink === 'up' && camTrackingTrackId !== null" [title]="camTrackTitle">TRACK {{ camTrackingTrackId }}<ng-container *ngIf="camTrackDistText"> &middot; {{ camTrackDistText }}</ng-container></span>
                             </span>
                             <!-- full screen: these five are hidden here; the big Tracking buttons below do the same -->
                             <span class="video-icons">
@@ -197,7 +197,7 @@
                             <!-- S3: camera state from GET :8000/health (radar tracking track, visual lock) -->
                             <!-- <span ... *ngIf="camLink === 'up' && camTrackingTrackId !== null" ...>TRACKING {{ camTrackingTrackId }}</span>   (earlier) -->
                             <!-- Radar track only while radar tracking is on: "TRACK 91 · 2 203 m" (tracking.target.distance_m) -->
-                            <span class="uav-link cam-state" style="margin-left:0;color:#ffb300" *ngIf="camLink === 'up' && camTrackingTrackId !== null" title="Camera is following this radar track (distance from the radar)">TRACK {{ camTrackingTrackId }}<ng-container *ngIf="camTrackDistText"> &middot; {{ camTrackDistText }}</ng-container></span>
+                            <span class="uav-link cam-state" style="margin-left:0;color:#ffb300" *ngIf="camLink === 'up' && camTrackingTrackId !== null" [title]="camTrackTitle">TRACK {{ camTrackingTrackId }}<ng-container *ngIf="camTrackDistText"> &middot; {{ camTrackDistText }}</ng-container></span>
                             <!-- LOCK -> LOCK ON (earlier text: LOCK) -->
                             <span class="uav-link cam-state" style="margin-left:0;color:#ffb300" *ngIf="camLink === 'up' && camVisualLock" [title]="'Camera tracker: ' + camVisualLock + (camLockVideo ? ' on the ' + camLockVideo + ' picture' : '') + ' (Cancel lock before moving the camera by hand)'">LOCK ON<ng-container *ngIf="camLockVideo"> &middot; {{ camLockVideo }}</ng-container></span>
                             <!-- who steers the camera now (GET /health and every /joystick answer: control) -->
