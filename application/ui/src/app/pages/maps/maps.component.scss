@@ -2482,3 +2482,33 @@ app-sidebar ng-scrollbar {
   border-color: #3a4652 !important;
   background: #232b34 !important;
 }
+
+/* Fly To + Altitude fold line (small panel and full screen) */
+.uav-fold {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  margin: 4px 0 2px;
+  padding: 2px 0;
+  border: 0;
+  border-top: 1px solid #2a343e;
+  background: transparent;
+  color: #9aa7b3;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+  i { width: 8px; }
+  &:hover { color: #e6edf3; }
+  &.open { color: #cfd8dc; }
+}
+.video-sec:fullscreen > .uav-ctl .uav-fold {
+  margin-top: 8px;
+  padding: 10px 0 2px;
+  font-size: 11px;
+  letter-spacing: 1.2px;
+  i { width: 12px; font-size: 14px; }
+}

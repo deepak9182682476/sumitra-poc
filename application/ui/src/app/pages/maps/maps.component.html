@@ -391,7 +391,15 @@
                             </div>
 
 
-                            <div class="uav-fs-label">Fly to</div>
+                            <!-- <div class="uav-fs-label">Fly to</div>   (earlier: Fly To and Altitude always open) -->
+                            <!-- Fly To + Altitude fold away (used rarely); click the line to open them when needed.
+                                 Open / closed is remembered in this browser. -->
+                            <button type="button" class="uav-fold" [class.open]="uavFlyOpen" (click)="toggleUavFly()"
+                                    [title]="uavFlyOpen ? 'Hide Fly To and Altitude' : 'Show Fly To (latitude / longitude) and Altitude'">
+                              <i class="fa" [ngClass]="uavFlyOpen ? 'fa-caret-down' : 'fa-caret-right'" aria-hidden="true"></i>
+                              Fly to &amp; altitude
+                            </button>
+                            <ng-container *ngIf="uavFlyOpen">
                             <div class="uav-row uav-fly-row">
                               <input type="number" step="0.0001" [(ngModel)]="uavCtl.lat" placeholder="Lat" title="Latitude" />
                               <input type="number" step="0.0001" [(ngModel)]="uavCtl.lon" placeholder="Lon" title="Longitude" />
@@ -405,6 +413,7 @@
                               <input type="number" min="0" max="5000" [(ngModel)]="uavCtl.setAlt" class="short" />
                               <button class="uav-btn" [class.locked-btn]="uavTrackLock" (click)="uavSetAltitude()" [disabled]="uavBusy.altitude" title="Change the flying height (0-5000 m)">Set</button>
                             </div>
+                            </ng-container>
 
                             <!-- Remote-style pads: drone camera on the left, drone flight on the right -->
                             <div class="uav-remotes">

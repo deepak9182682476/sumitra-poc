@@ -3246,6 +3246,13 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   // is ignored. The panel greys those buttons (uavBusy[key]); RTL is never greyed (guide v3.5 §7.2: RTL always enabled),
   // only a repeat inside that moment is dropped.
   uavBusy: { [k: string]: boolean } = {};
+
+  // Fly To + Altitude section: folded by default, opened by a click; remembered per browser (a convenience only)
+  uavFlyOpen = (() => { try { return localStorage.getItem("c2.uav.flyOpen") === "1"; } catch (e) { return false; } })();
+  toggleUavFly(): void {
+    this.uavFlyOpen = !this.uavFlyOpen;
+    try { localStorage.setItem("c2.uav.flyOpen", this.uavFlyOpen ? "1" : "0"); } catch (e) { /* storage blocked: still works for this page */ }
+  }
   private droneCall(obs: any, okMsg: string, onOk?: () => void, key?: string) {
     if (key && this.uavBusy[key]) return;
     let free = () => {};
