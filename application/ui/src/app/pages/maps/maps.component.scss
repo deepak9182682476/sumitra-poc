@@ -2515,3 +2515,52 @@ app-sidebar ng-scrollbar {
 
 /* full screen: LOCK ON tag on the top line, same amber as in the PTZ bar */
 .video-sec:fullscreen > .panel-header .cam-lock-chip.fs-top { color: #ffb300; font-weight: 600; }
+
+/* ---- streaming review 4 Dec 2026: V6 whole picture, V5 NO VIDEO, V9 SD | HD ---- */
+/* V6: the Slew picture keeps its own shape (no cropping); the UAV picture already did */
+#slew-ti-video, #slew-demo-canvas { object-fit: contain !important; background: #000; }
+
+/* V5: feed stopped - last frame stays underneath, dimmed */
+img.video-tag.no-video-dim { opacity: 0.35; }
+.video-wrapper .no-video {
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;          /* clicks still reach the picture (UAV click-to-track) */
+  z-index: 9;
+  color: #ff6b6b;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-shadow: 0 0 4px #000, 0 0 8px #000;
+}
+.video-sec:fullscreen .video-wrapper .no-video { font-size: 30px; letter-spacing: 4px; }
+
+/* V9: SD | HD - small segmented selector next to Day / Thermal (same look as 1x | 2x | 4x) */
+.feed-toggle .feed-q {
+  display: flex;
+  margin-left: 6px;
+  border: 1px solid #3a4652;
+  border-radius: 3px;
+  overflow: hidden;
+  button.seg {
+    background: rgba(13, 17, 23, 0.7);
+    color: #8a99a6;
+    border: 0;
+    border-left: 1px solid #3a4652;
+    border-radius: 0;
+    font-size: 8px;
+    padding: 2px 5px;
+    line-height: 1.4;
+    &:first-child { border-left: 0; }
+    &:hover { color: #e6edf3; }
+    &.active { background: #2e4152; color: #e6edf3; font-weight: 600; border-color: #3a4652; }
+  }
+}
+.video-sec:fullscreen .feed-toggle .feed-q {
+  margin-left: 10px;
+  border-radius: 4px;
+  button.seg { height: 34px; padding: 0 12px; font-size: 12px; }
+}

@@ -1,13 +1,14 @@
 import json
 import logging
 import os
+import re
 import signal
 import sys
 import threading
 import time
 from flask import Flask, Response, request, jsonify
 from flask_cors import CORS
-from connection import Connection
+from connection import Connection, ffmpeg_major_version
 
 # Configure logging
 logging.basicConfig(
@@ -21,6 +22,16 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 config_path = os.path.join(BASE_DIR, 'config.json')
 if not os.path.exists(config_path):
     config_path = 'config.json'
+# V8: another config file can be chosen with "--config <file>" or SG_CONFIG=<file>
+# (the site uses config.site.json: no mock entries, app_host 0.0.0.0). Default stays config.json.
+_cfg_arg = None
+if '--config' in sys.argv[1:]:
+    _i = sys.argv.index('--config')
+    _cfg_arg = sys.argv[_i + 1] if _i + 1 < len(sys.argv) else None
+_cfg_arg = _cfg_arg or os.environ.get('SG_CONFIG')
+if _cfg_arg:
+    config_path = _cfg_arg if os.path.isabs(_cfg_arg) else os.path.join(BASE_DIR, _cfg_arg)
+logger.info(f"Config: {config_path}")
 
 with open(config_path) as config_buffer:
     config = json.load(config_buffer)
@@ -28,6 +39,14 @@ with open(config_path) as config_buffer:
 connections_info = {}   # Key: camera_ip -> Connection object
 threads_info = {}       # Key: camera_ip -> Thread object
 stream_lock = threading.Lock()
+
+class _NoStatusPolls(logging.Filter):
+    """The UI asks /status every 2 s (NO VIDEO check, V5): keep those lines out of the log."""
+    def filter(self, record):
+        return 'GET /status' not in record.getMessage()
+
+
+logging.getLogger('werkzeug').addFilter(_NoStatusPolls())
 
 app = Flask(__name__)
 CORS(app, supports_credentials=True)
@@ -63,7 +82,11 @@ def ensure_camera_stream(camera_ip):
                 width=width,
                 height=height,
                 fps=fps,
-                jpeg_quality=jpeg_quality
+                jpeg_quality=jpeg_quality,
+                # V9: SD / HD settings (config "video_stream", defaults 720 lines / Q80 / Q92)
+                sd_height=stream_cfg.get("sd_height", 720),
+                sd_jpeg_quality=stream_cfg.get("sd_jpeg_quality", 80),
+                hd_jpeg_quality=stream_cfg.get("hd_jpeg_quality", 92)
             )
             connections_info[camera_ip] = conn
 
@@ -90,13 +113,16 @@ def stream():
     """
     Multipart MJPEG Video Stream endpoint.
     Usage: <img src="http://<host>:<port>/stream?ip=<camera_ip>" />
+    V9: optional &q=sd (default) or &q=hd. Same camera connection for both.
     """
     ip = request.args.get("ip")
     if not ip or not ensure_camera_stream(ip):
         return Response("Camera IP not found or not configured", status=404)
+    q = (request.args.get("q") or "sd").lower()
 
     return Response(
-        connections_info[ip].get_stream(),
+        # connections_info[ip].get_stream(),
+        connections_info[ip].get_stream(q),
         mimetype="multipart/x-mixed-replace; boundary=frame"
     )
 
@@ -124,7 +150,9 @@ def get_image():
     """
     ip = request.args.get("ip")
     if not ip or not ensure_camera_stream(ip):
-        return Response(jsonify({"error": "Camera IP not found"}), status=404)
+        # return Response(jsonify({"error": "Camera IP not found"}), status=404)
+        # (earlier: jsonify inside Response made Flask answer 500 instead of 404 - V8)
+        return Response(json.dumps({"error": "Camera IP not found"}), status=404, content_type="application/json")
 
     # If stream was just created, wait briefly for first frame
     conn = connections_info[ip]
@@ -145,6 +173,11 @@ def get_image():
     )
 
 
+def redact_url(url):
+    """rtsp://user:pass@host/... -> rtsp://<REDACTED>@host/..."""
+    return re.sub(r'(://)[^/@\s]+@', r'\1<REDACTED>@', str(url))
+
+
 @app.route("/status")
 def status():
     """Diagnostic endpoint to inspect health of all camera streams."""
@@ -160,11 +193,14 @@ def status():
             last_frame = (now - conn.last_frame_time) if (conn and conn.last_frame_time > 0) else None
 
             stats[ip] = {
-                "url": url,
+                # "url": url,   (earlier: showed user:pass@ if a URL had them - V8)
+                "url": redact_url(url),
                 "thread_alive": is_active,
                 "has_frame": conn.frame is not None if conn else False,
                 "seconds_since_last_frame": round(last_frame, 1) if last_frame is not None else "never"
             }
+            if conn:
+                stats[ip].update(conn.info())   # V9: native/SD size, clients per quality, transport
 
     return jsonify({"cameras": stats})
 
@@ -200,5 +236,6 @@ if __name__ == "__main__":
         logger.warning(f"Could not bind to configured host '{app_host}': {e}. Falling back to '0.0.0.0'.")
         app_host = '0.0.0.0'
 
+    ffmpeg_major_version()   # V3: logs "ffmpeg -version" once and picks the RTSP timeout option
     logger.info(f"Starting Streaming Gateway server on {app_host}:{app_port}")
     app.run(host=app_host, port=app_port, debug=False, threaded=True, use_reloader=False)

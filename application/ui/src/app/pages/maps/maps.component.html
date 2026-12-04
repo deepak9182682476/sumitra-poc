@@ -175,11 +175,18 @@
                             </span>
                           </div>
                           <div class="video-wrapper">
-                            <img *ngIf="!useDemoFeed('slew')" class="video-tag" id="slew-ti-video" [src]="slewFeedUrl" (error)="onFeedError('slew')" />
+                            <img *ngIf="!useDemoFeed('slew')" class="video-tag" id="slew-ti-video" [src]="slewFeedUrl" (error)="onFeedError('slew')" [class.no-video-dim]="videoHealth.isDown(slewFeedUrl)" />
                             <canvas *ngIf="useDemoFeed('slew')" class="video-tag demo-feed" id="slew-demo-canvas"></canvas>
+                            <!-- V5: the feed stopped (no frame for more than 3 s); the last frame stays underneath, dimmed -->
+                            <div class="no-video" *ngIf="!useDemoFeed('slew') && videoHealth.isDown(slewFeedUrl)">NO VIDEO</div>
                             <div class="feed-toggle">
                               <button [class.active]="!isThermalFeed" (click)="isThermalFeed=false">Day</button>
                               <button [class.active]="isThermalFeed" (click)="isThermalFeed=true">Thermal</button>
+                              <!-- V9: picture quality, same quiet style as the 1x | 2x | 4x selector -->
+                              <span class="feed-q" *ngIf="slewCanHd && !useDemoFeed('slew')" title="Picture quality: SD = up to 720 lines, HD = the camera's full size">
+                                <button class="seg" [class.active]="!slewHd" (click)="slewHd=false">SD</button>
+                                <button class="seg" [class.active]="slewHd" (click)="slewHd=true">HD</button>
+                              </span>
                             </div>
                           </div>
                           
@@ -323,7 +330,8 @@
                             </span>
                           </div>
                           <div class="video-wrapper" id="uav-video-wrapper" [class.uav-pick]="uavPickMode" (click)="onUavVideoClick($event)">
-                            <img *ngIf="!useDemoFeed('uav')" class="video-tag" id="uav-video" [src]="uavStreamUrl" (error)="onFeedError('uav')" />
+                            <img *ngIf="!useDemoFeed('uav')" class="video-tag" id="uav-video" [src]="uavStreamUrl" (error)="onFeedError('uav')" [class.no-video-dim]="videoHealth.isDown(uavStreamUrl)" />
+                            <div class="no-video" *ngIf="!useDemoFeed('uav') && videoHealth.isDown(uavStreamUrl)">NO VIDEO</div>
                             <canvas *ngIf="useDemoFeed('uav')" class="video-tag demo-feed" id="uav-demo-canvas"></canvas>
                             <!-- Tracking mode: hint while waiting for the click, and a marker where the user clicked -->
                             <div class="uav-detect-badge" *ngIf="uavDetectionOn">DETECTION ON</div>

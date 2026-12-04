@@ -1,5 +1,6 @@
 import { Component, EventEmitter, Output, OnDestroy, ViewChildren, QueryList, ElementRef, AfterViewInit, HostListener } from "@angular/core";
 import { stream_urls } from "../../../config/config";
+import { VideoHealth } from "./video-health";
 
 // VMS streams configuration.
 // type: 'mjpeg' = <img src="url"> (existing camera streams)
@@ -51,13 +52,31 @@ export class VmsComponent implements AfterViewInit, OnDestroy {
   private hlsInstances: any[] = [null, null, null, null];
   private hlsLib: any = null;
 
+  // V5: NO VIDEO on a tile whose feed stopped (streaming server /status every 2 s)
+  videoHealth = new VideoHealth(() => this.feeds.map((f, i) => (f.type === "mjpeg" && this.playing[i] && this.isVisible(i) ? f.url : "")));
+  // V9: the grid stays SD; an enlarged tile may switch to HD (index of that tile, -1 = none)
+  hdIdx = -1;
+
   ngAfterViewInit() {
     // Start HLS feeds after DOM is ready
     setTimeout(() => this.initHlsFeeds(), 100);
+    this.videoHealth.start();
   }
 
   ngOnDestroy() {
     this.destroyAllHls();
+    this.videoHealth.stop();
+  }
+
+  // V9: picture URL of a tile (adds &q=hd only for the enlarged tile in HD)
+  tileUrl(i: number): string {
+    const f = this.feeds[i];
+    return this.hdIdx === i && this.enlargedIdx === i && this.canHd(i) ? f.url + "&q=hd" : f.url;
+  }
+
+  canHd(i: number): boolean {
+    const f = this.feeds[i];
+    return !!f && f.type === "mjpeg" && !!VideoHealth.parse(f.url);
   }
 
   // Auto-detect stream type from URL
@@ -142,6 +161,7 @@ export class VmsComponent implements AfterViewInit, OnDestroy {
 
   enlarge(idx: number) {
     this.enlargedIdx = this.enlargedIdx === idx ? -1 : idx;
+    this.hdIdx = -1;   // V9: back to the grid (or another tile) = SD again
   }
 
   onFeedError(idx: number) {

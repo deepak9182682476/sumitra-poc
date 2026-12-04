@@ -47,6 +47,7 @@ import { ActivatedRoute, Router } from "@angular/router";
 import { DiagnosticsService } from "src/app/services/diagnostics.service";
 import { AlarmDataService } from '../../shared/alarm-data.service';
 import { server_info, stream_urls } from "../../../config/config";
+import { VideoHealth } from "./video-health";
 
 const CustomGeoJson = require("geojson");
 
@@ -66,7 +67,13 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   };
   modeSubscription: Subscription;
   enableUAVModal = false;
-  enableVideo = false;
+  // enableVideo = false;   (earlier: plain field) V9: closing the Slew window puts its picture back to SD
+  private _enableVideo = false;
+  get enableVideo(): boolean { return this._enableVideo; }
+  set enableVideo(v: boolean) {
+    this._enableVideo = v;
+    if (!v) this.slewHd = false;
+  }
   isPtzExpanded = false;
   enableUavVideo = false;
   //uavStreamUrl = 'http://192.168.2.146:8091/uav';
@@ -76,7 +83,22 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   //slewDayUrl = 'http://192.168.2.146:8091/';
   slewDayUrl = stream_urls.DAY;
   slewThermalUrl = stream_urls.THERMAL;
-  get slewFeedUrl(): string { return this.isThermalFeed ? this.slewThermalUrl : this.slewDayUrl; }
+  // get slewFeedUrl(): string { return this.isThermalFeed ? this.slewThermalUrl : this.slewDayUrl; }
+  // V9: SD | HD for the Slew picture. HD = camera's full size at higher JPEG quality, from the
+  // streaming server's same camera connection (&q=hd). Only for links through the streaming server.
+  slewHd = false;
+  get slewFeedUrl(): string {
+    const url = this.isThermalFeed ? this.slewThermalUrl : this.slewDayUrl;
+    return this.slewHd && this.slewCanHd ? url + "&q=hd" : url;
+  }
+  get slewCanHd(): boolean {
+    return !!VideoHealth.parse(this.isThermalFeed ? this.slewThermalUrl : this.slewDayUrl);
+  }
+  // V5: NO VIDEO over the Slew / UAV picture when its feed stops (asks the streaming server /status every 2 s)
+  videoHealth = new VideoHealth(() => [
+    this.enableVideo && !this.useDemoFeed("slew") ? this.slewFeedUrl : "",
+    this.enableUavVideo && !this.useDemoFeed("uav") ? this.uavStreamUrl : "",
+  ]);
   isSlewPopupEnabled = true; // *** thermal
   isCameraPopupEnabled = false; // *** thermal
   enableCameraVideo = false;
@@ -435,6 +457,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnInit(): void {
     this.startCamHealth();
+    this.videoHealth.start();   // V5 NO VIDEO (does nothing while no picture is open)
     /* var mousePosition = new MousePosition({
       coordinateFormat: createStringXY(7),
       projection: 'EPSG:4326',
@@ -5449,6 +5472,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.trailTimer) { clearInterval(this.trailTimer); this.trailTimer = null; }
     if (this.headerToolsTimer) { clearInterval(this.headerToolsTimer); this.headerToolsTimer = null; }
     this.stopCamHealth();
+    this.videoHealth.stop();
     this.stopDemoFeeds();
     this.stopUavPolling();
     this.stopDemoPursuit();

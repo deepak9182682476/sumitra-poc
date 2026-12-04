@@ -1,0 +1,27 @@
+# V7: systemd unit for the streaming server (SETUP.md option B).
+# Install:
+#   sudo cp "streaming-gateway.service" /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now streaming-gateway
+# Check / logs:
+#   systemctl status streaming-gateway      journalctl -u streaming-gateway -f
+# Before installing, stop any other copy (pm2 / python3 in a terminal) so port 5004 is free.
+# Python: the laptop's server environment /home/ubuntu/venvs/sumitra-stream (has flask, flask_cors, opencv, numpy).
+[Unit]
+Description=SUMITRA C2 streaming server (RTSP -> MJPEG, port 5004)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/Documents/Sunderban/bhuj_poc/streaming_server 1
+ExecStart=/home/ubuntu/venvs/sumitra-stream/bin/python -u src/app.py --config config.site.json
+Restart=always
+RestartSec=2
+# Default KillMode=control-group: on stop/restart every FFmpeg the server started is stopped too
+KillMode=control-group
+TimeoutStopSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target
