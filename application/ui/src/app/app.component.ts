@@ -2,6 +2,7 @@ import { Component, OnInit } from "@angular/core";
 import { ActivatedRoute, NavigationEnd, Router } from "@angular/router";
 
 import { CommonService } from "./services/common.service";
+import { AlarmService } from "./services/alarm.service";
 
 @Component({
   selector: "app-root",
@@ -20,6 +21,7 @@ export class AppComponent implements OnInit {
     public router: Router,
     public activatedRoute: ActivatedRoute,
     public commonService: CommonService,
+    public alarmService: AlarmService,   // live-link state for the LINK LOST banner
   ) {
     this.router.events.subscribe((event) => {
       if (event instanceof NavigationEnd) {

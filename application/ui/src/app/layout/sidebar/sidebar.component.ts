@@ -118,6 +118,8 @@ export class SidebarComponent implements OnInit, OnDestroy, DoCheck {
     this.loadingInfo.gettingAlarmData = true;
     this.getAlarmProperties();
     this.initSocketConnection();
+    // Live link came back after being down: add the alarms raised while it was down
+    this.linkRestoredSubscription = this.alarmService.linkRestored.subscribe(() => this.catchUpMissedAlarms());
     this.assignments = this.alarmService.apiConfig.assignments;
     this.alarmsListSubscription = this.alarmService.receiveSocketAlarms.subscribe(
       (res) => {
@@ -520,6 +522,45 @@ export class SidebarComponent implements OnInit, OnDestroy, DoCheck {
       type: "clear_all_tracks",
       tracks_data: clearedAlarmTracks,
     });
+  }
+
+  linkRestoredSubscription: any;
+
+  // After LINK LOST: load the alarm list again and add only the alarms this screen does not have yet
+  // (same rules as the first load: cleared alarms and BFO alarms are skipped). Existing cards are left as they are.
+  catchUpMissedAlarms(): void {
+    this.alarmService.getAlarmInfo().subscribe(
+      (res) => {
+        if (!res || res.error || res.errorInfo || !Array.isArray(res.data)) return;
+        const rows: any = {};
+        const cleared: any = {};
+        res.data.forEach((el) => {
+          const id = String(el.alarm_id);
+          if (el.event_type == 2) { cleared[id] = true; return; }
+          const st = el.sensors_triggered && el.sensors_triggered[0] ? String(el.sensors_triggered[0]).split(",") : [];
+          if (st.includes("BFO")) return;
+          if (!rows[id]) rows[id] = { ...el };
+          else if (el.event_type > rows[id].event_type) rows[id].event_type = el.event_type;
+        });
+        const known = new Set(
+          [...this.alarms_list["Confirmatory_Alarm"], ...this.alarms_list["Early_Alarm"]].map((a) => String(a.alarm_id))
+        );
+        const added = [];
+        Object.keys(rows).forEach((id) => {
+          if (cleared[id] || known.has(id)) return;
+          const a = rows[id];
+          a.formatted_zone_id = "zone-" + a.zone_id;
+          const target = a.alarm_type === 2 ? "Early_Alarm" : a.alarm_type === 1 ? "Confirmatory_Alarm" : null;
+          if (!target) return;
+          this.alarms_list[target].push(a);
+          this.alarmIndexes.push({ event_type: a.event_type, alarm_id: a.alarm_id, alarm_type: a.alarm_type });
+          added.push(a);
+        });
+        console.log("[LINK] back: " + added.length + " alarm(s) raised while the link was down added to the list");
+        if (added.length) this.alarmService.publishUpdatedAlarmData(added);
+      },
+      () => { }
+    );
   }
 
   // Socket connection establish
@@ -993,6 +1034,7 @@ export class SidebarComponent implements OnInit, OnDestroy, DoCheck {
     this.alarmsListSubscription.unsubscribe();
     if (this.alarmArchivedSubscription) this.alarmArchivedSubscription.unsubscribe();
     if (this.uavMissionSubscription) this.uavMissionSubscription.unsubscribe();
+    if (this.linkRestoredSubscription) this.linkRestoredSubscription.unsubscribe();
   }
 
   getTranslationLang(key) {

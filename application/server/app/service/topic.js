@@ -52,7 +52,43 @@ module.exports = function (ros) {
 // }
 
 const { Kafka } = require('kafkajs');
+
+// Kafka consumers that are running, so they can leave their group cleanly when the server stops.
+// Without a clean leave, Kafka waits for the group's session timeout (60 s) before it gives the
+// partitions to the restarted server, so radar data came back only after about 40-60 s.
+const kafkaConsumers = new Set();
+let kafkaExitHooked = false;
+function hookKafkaExit() {
+  if (kafkaExitHooked) return;
+  kafkaExitHooked = true;
+  const leave = async (signal) => {
+    const all = Array.from(kafkaConsumers);
+    const t0 = Date.now();
+    console.log("Stopping: " + all.length + " Kafka consumer(s) leave their group (" + signal + ")");
+    // a consumer finishes its current fetch first (up to ~5 s) and then sends LeaveGroup
+    const done = await Promise.race([
+      Promise.all(all.map((c) => c.disconnect().catch(() => {}))).then(() => true),
+      new Promise((r) => setTimeout(() => r(false), 8000)),   // never hang the stop on an unreachable broker
+    ]);
+    console.log(done ? "Kafka consumers left in " + (Date.now() - t0) + " ms" : "Kafka consumers did not answer in 8 s - stopping anyway");
+  };
+  // Stay subscribed while leaving: a second signal (nodemon can send its signal more than once) must not
+  // kill the process before the consumers have left.
+  let leaving = null;
+  const onSignal = (signal, after) => () => {
+    if (!leaving) leaving = leave(signal).then(after);
+  };
+  process.on('SIGINT', onSignal('SIGINT', () => process.exit(0)));
+  process.on('SIGTERM', onSignal('SIGTERM', () => process.exit(0)));
+  // nodemon restarts the server with SIGUSR2: leave first, then let nodemon go on
+  process.on('SIGUSR2', onSignal('SIGUSR2', () => {
+    process.removeAllListeners('SIGUSR2');
+    process.kill(process.pid, 'SIGUSR2');
+  }));
+}
+
 function callingRadarKafka() {
+  hookKafkaExit();
 
   const kafka = new Kafka({
     clientId: 'radar-app',
@@ -62,7 +98,10 @@ function callingRadarKafka() {
     brokers: env.kafka_brokers
   });
 
-  const consumer = kafka.consumer({
+  // (earlier: one consumer, and run().catch(console.error) - if Kafka was not reachable when the server
+  //  started, the radar consumer gave up after ~7 s and never tried again)
+  // Now: a new consumer for each try, retried every 30 s like drone_telemetry, also after a crash.
+  const newRadarConsumer = () => kafka.consumer({
     // Own consumer group: if the other PC also reads radar_processed with 'radar-group', Kafka would split the
     // messages between the two apps (one partition = only one of them gets data). A separate group gets every message.
     groupId: 'radar-group-sumitra-' + require('os').hostname(),
@@ -71,16 +110,38 @@ function callingRadarKafka() {
     sessionTimeout: 60000,
     rebalanceTimeout: 120000,
   });
+  let consumer = null;
+  let radarFailed = false;
+  let radarRetryTimer = null;
+  const RADAR_RETRY_MS = 30000;
+  const retryRadar = async (err) => {
+    if (radarRetryTimer) return;
+    const why = err && err.message ? err.message : String(err);
+    console.log("radar_processed: Kafka not reachable (" + why + ") - retrying in 30 s (" + env.kafka_brokers.join(",") + ")");
+    radarFailed = true;
+    const old = consumer;
+    consumer = null;
+    if (old) { kafkaConsumers.delete(old); try { await old.disconnect(); } catch (e) {} }
+    radarRetryTimer = setTimeout(() => { radarRetryTimer = null; start(); }, RADAR_RETRY_MS);
+  };
   const run = async () => {
-    await consumer.connect();
+    consumer = newRadarConsumer();
+    const mine = consumer;
+    // a running consumer that crashes for good (kafkajs does not restart it) is retried the same way
+    mine.on(mine.events.CRASH, (e) => {
+      if (e && e.payload && e.payload.restart === false && consumer === mine) retryRadar(e.payload.error);
+    });
+    kafkaConsumers.add(mine);
+    await mine.connect();
     console.log('Connected to Kafka');
+    if (radarFailed) { console.log("radar_processed: Kafka reachable again - radar data resumes"); radarFailed = false; }
 
-    await consumer.subscribe({
+    await mine.subscribe({
       topic: 'radar_processed',
       fromBeginning: false, // live tracks only - don't replay the other PC's whole radar history as new alarms
     });
 
-    await consumer.run({
+    await mine.run({
       eachMessage: async ({ message }) => {
         try {
           const kafkaData = JSON.parse(message.value.toString());
@@ -121,7 +182,9 @@ function callingRadarKafka() {
     });
   };
 
-  run().catch(console.error);
+  // run().catch(console.error);   (earlier: no retry)
+  const start = () => run().catch(retryRadar);
+  start();
   callingDroneTelemetryKafka(kafka);
 }
 
@@ -135,6 +198,7 @@ function callingDroneTelemetryKafka(kafka) {
   let consumer = null;
   const run = async () => {
     consumer = kafka.consumer({ groupId: 'drone-telemetry-sumitra-' + require('os').hostname() });
+    kafkaConsumers.add(consumer);   // leaves its group cleanly on stop
     await consumer.connect();
     await consumer.subscribe({ topic: 'drone_telemetry', fromBeginning: false });
     console.log('Listening to Kafka topic drone_telemetry');
@@ -157,7 +221,7 @@ function callingDroneTelemetryKafka(kafka) {
   };
   const start = () => run().catch(async (err) => {
     if (!warned) { console.log("drone_telemetry not available yet (" + err.message + ") - retrying every 30 s. UI still polls /telemetry."); warned = true; }
-    try { if (consumer) await consumer.disconnect(); } catch (e) {}
+    try { if (consumer) { kafkaConsumers.delete(consumer); await consumer.disconnect(); } } catch (e) {}
     setTimeout(start, 30000);
   });
   start();

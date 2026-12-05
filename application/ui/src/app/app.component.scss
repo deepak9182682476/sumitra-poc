@@ -1,0 +1,31 @@
+
+/* Live link to the C2 server lost (alarm.service.ts reconnects every 3 s) */
+.link-lost-banner {
+  position: fixed;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20000;
+  background: #c62828;
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.5px;
+  padding: 6px 16px;
+  border-radius: 4px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  white-space: nowrap;
+  .dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: #fff;
+    animation: link-lost-blink 1s infinite;
+  }
+}
+@keyframes link-lost-blink {
+  50% { opacity: 0.2; }
+}

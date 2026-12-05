@@ -1,0 +1,25 @@
+# SUMITRA C2 UI as a systemd service on port 4200.
+# Serves the production build (application/ui/dist/app) with deploy/serve_ui.js - ready in about a second after boot.
+# After any UI change (including src/config/config.ts) rebuild:  bash deploy/build_ui.sh   (about 2 minutes)
+# Logs: journalctl -u sumitra-ui -f
+# Earlier (first version of this service): ran the "ng serve" development server, compiling 1-2 minutes on each start.
+[Unit]
+# Description=SUMITRA C2 UI (ng serve, port 4200)   (earlier)
+Description=SUMITRA C2 UI (production build, port 4200)
+After=network-online.target sumitra-server.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/Documents/Sunderban/bhuj_poc/application/ui
+Environment=PATH=/home/ubuntu/.nvm/versions/node/v14.21.3/bin:/usr/local/bin:/usr/bin:/bin
+Environment=NG_CLI_ANALYTICS=false
+# ExecStart=/home/ubuntu/.nvm/versions/node/v14.21.3/bin/node node_modules/@angular/cli/bin/ng serve --host 0.0.0.0 --port 4200 --disable-host-check   (earlier: development server)
+ExecStart=/home/ubuntu/.nvm/versions/node/v14.21.3/bin/node /home/ubuntu/Documents/Sunderban/bhuj_poc/deploy/serve_ui.js
+Restart=always
+RestartSec=5
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

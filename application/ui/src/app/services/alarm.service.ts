@@ -16,7 +16,14 @@ import { isValidTrackId, isZeroTrackPush } from '../shared/track-id';
 import { config } from '../../config/config';
 
 import { webSocket } from 'rxjs/webSocket';
-const ws = webSocket(config.WS_URL);
+// const ws = webSocket(config.WS_URL);   (earlier: one connection, never reopened after the server restarted)
+
+// Live link to the C2 server (alarms, tracks, drone telemetry). If it drops (server restart, network),
+// the UI tries again every LINK_RETRY_MS and shows "LINK LOST" until it is back.
+const LINK_RETRY_MS = 3000;
+// The server sends {category: "link_heartbeat"} every 5 s. Once this connection has had one, 15 s with no
+// message at all means the link is dead even if the socket still looks open (silent network cut).
+const LINK_SILENCE_MS = 15000;
 
 @Injectable({
   providedIn: 'root'
@@ -46,21 +53,104 @@ export class AlarmService {
   private slewTIEvent = new BehaviorSubject(null);
   receiveSlewTIEvent = this.slewTIEvent.asObservable();
 
+  // Live link state: null = not tried yet, true = up, false = down (LINK LOST banner)
+  private linkSource = new BehaviorSubject<boolean>(null);
+  linkUp = this.linkSource.asObservable();
+  // Fires each time the link comes back after being down, so screens can load what they missed
+  private linkRestoredSource = new Subject<void>();
+  linkRestored = this.linkRestoredSource.asObservable();
+
+  private pushSource = new Subject<any>();
+  private linkStarted = false;
+  private linkWasDown = false;
+  private linkRetryTimer: any = null;
+
   constructor(private http: HttpClient, private _zone: NgZone) { }
 
   // Get SSE Events
+  // getServerPushData(): Observable<any> {
+  //   return new Observable<string>((observer) => {
+  //     const that = this;
+  //     ws.asObservable().subscribe((data: string) => {
+  //       that._zone.run(() => { observer.next(data); });
+  //     });
+  //   });
+  // }   (earlier: when the socket closed, the subscription ended and nothing reopened it)
   getServerPushData(): Observable<any> {
-    return new Observable<string>((observer) => {
-      const that = this;
-      ws.asObservable().subscribe((data: string) => {
-        //console.log("getServerPushData",data);
-        //  console.log("new getServerPushData", data);
+    return new Observable<any>((observer) => {
+      this.startLiveLink();
+      const sub = this.pushSource.subscribe((data) => observer.next(data));
+      return () => sub.unsubscribe();
+    });
+  }
 
+  // One WebSocket for the whole UI, shared by every screen; reopened every LINK_RETRY_MS while down.
+  private startLiveLink(): void {
+    if (this.linkStarted) return;
+    this.linkStarted = true;
+    this.connectLiveLink();
+  }
 
-        that._zone.run(() => {
-          observer.next(data);
-        });
+  private connectLiveLink(): void {
+    this.linkRetryTimer = null;
+    let closed = false;
+    const onDown = () => {
+      if (closed) return;
+      closed = true;
+      this._zone.run(() => {
+        if (this.linkSource.value !== false) console.warn("[LINK] live link to the C2 server lost - retrying every " + LINK_RETRY_MS / 1000 + " s");
+        this.linkWasDown = true;
+        this.linkSource.next(false);
       });
+      if (!this.linkRetryTimer) this.linkRetryTimer = setTimeout(() => this.connectLiveLink(), LINK_RETRY_MS);
+    };
+    let lastMsgAt = Date.now();
+    let opened = false;
+    let hasHeartbeat = false;
+    let watchdog: any = null;
+    let sub: any = null;
+    const down = () => {
+      if (watchdog) clearInterval(watchdog);
+      watchdog = null;
+      onDown();
+      if (sub) sub.unsubscribe();   // closes the socket if it is still open
+    };
+    const sock = webSocket<any>({
+      url: config.WS_URL,
+      openObserver: {
+        next: () => this._zone.run(() => {
+          opened = true;
+          lastMsgAt = Date.now();
+          const restored = this.linkWasDown;
+          this.linkWasDown = false;
+          this.linkSource.next(true);
+          if (restored) {
+            console.log("[LINK] live link to the C2 server is back");
+            this.linkRestoredSource.next();
+          }
+        }),
+      },
+    });
+    sub = sock.subscribe({
+      next: (data) => {
+        lastMsgAt = Date.now();
+        if (data && data.category === "link_heartbeat") { hasHeartbeat = true; return; }   // not for the screens
+        this._zone.run(() => this.pushSource.next(data));
+      },
+      error: () => down(),
+      complete: () => down(),
+    });
+    // outside Angular's zone, so the check does not trigger change detection every 2 s
+    this._zone.runOutsideAngular(() => {
+      const startedAt = Date.now();
+      watchdog = setInterval(() => {
+        // a connect that hangs (server unreachable, packets dropped) is given up after 10 s
+        if (!opened && !closed && Date.now() - startedAt > 10000) { down(); return; }
+        if (hasHeartbeat && !closed && Date.now() - lastMsgAt > LINK_SILENCE_MS) {
+          console.warn("[LINK] no message from the C2 server for " + LINK_SILENCE_MS / 1000 + " s");
+          down();
+        }
+      }, 2000);
     });
   }
 
@@ -233,11 +323,27 @@ export class AlarmService {
       .replace(/'/g, "&#39;");
   }
 
+  // Last radar range (km) seen for each track id, from the live track updates. Map labels built from
+  // alarm data that has no range (alarm list from the database, acknowledge updates) use it.
+  lastRangeKm: { [trackId: string]: number } = {};
+
+  rememberRange(trackId: any, rangeKm: any): void {
+    if (trackId === undefined || trackId === null) return;
+    if (rangeKm === undefined || rangeKm === null || rangeKm === "" || isNaN(Number(rangeKm))) return;
+    this.lastRangeKm[String(trackId)] = Number(rangeKm);
+  }
+
+  knownRange(trackId: any): any {
+    const r = this.lastRangeKm[String(trackId)];
+    return r === undefined ? undefined : r;
+  }
+
   alarmDomContent(icon, alarmId, element): any {
     const e = (v: any) => this.escapeHtml(v);
     const lat = element.location?.coordinates?.[1] ?? 'N/A';
     const lon = element.location?.coordinates?.[0] ?? 'N/A';
-    let range = element.range ?? 'N/A';
+    // let range = element.range ?? 'N/A';   (earlier: N/A whenever the alarm data itself had no range)
+    let range = element.range ?? this.knownRange(alarmId) ?? this.knownRange(element.track_id ?? element.alarm_id) ?? 'N/A';
     if (range !== 'N/A' && !isNaN(Number(range))) {
       range = Math.round(Number(range) * 1000).toString();
     }

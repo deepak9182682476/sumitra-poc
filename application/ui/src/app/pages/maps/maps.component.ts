@@ -2788,6 +2788,9 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
           //   }
           // });
 
+          // remember this track's range for labels that are built later without one (acknowledge, list reload)
+          this.alarmService.rememberRange(gJson.properties.id, gJson.properties.range);
+          const knownRangeKm = this.alarmService.knownRange(gJson.properties.id);
           this.olmap.getOverlays().getArray().forEach(overlay => {
             if (String(overlay.id) === String(gJson.properties.id)) {
               const coords = gJson.geometry.coordinates;
@@ -2803,7 +2806,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
                 if (span) {
                   span.innerHTML = `
                     Track ID: ${this.escapeHtml(gJson.properties.track_id ?? gJson.properties.id)}<br/>
-                    Range: ${gJson.properties.range !== undefined && gJson.properties.range !== null && !isNaN(Number(gJson.properties.range)) ? Math.round(Number(gJson.properties.range) * 1000) : 'N/A'} m<br/>
+                    Range: ${knownRangeKm !== undefined ? Math.round(Number(knownRangeKm) * 1000) : 'N/A'} m<br/>
                     Lat: ${this.escapeHtml(lastCoord[1])}<br/>
                     Lon: ${this.escapeHtml(lastCoord[0])}
                   `;
