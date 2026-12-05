@@ -16,8 +16,11 @@ if [ $busy = 1 ]; then
   ss -ltnp 2>/dev/null | grep -E ':3058 |:4200 '
   exit 1
 fi
-# The UI service serves the production build - build it once if it is not there yet
-if [ ! -f "$D/../application/ui/dist/app/index.html" ]; then
+# The UI service serves the production build. Build it if it is missing or older than the UI code
+# (earlier: built only when missing - an old build left in dist/app from another project was served as it was)
+UIDIR="$D/../application/ui"
+# if [ ! -f "$UIDIR/dist/app/index.html" ]; then   (earlier)
+if [ ! -f "$UIDIR/dist/app/index.html" ] || [ -n "$(find "$UIDIR/src" "$UIDIR/angular.json" -newer "$UIDIR/dist/app/index.html" -print -quit)" ]; then
   bash "$D/build_ui.sh" || exit 1
 fi
 sudo cp "$D/sumitra-server.service" "$D/sumitra-ui.service" /etc/systemd/system/
