@@ -29,7 +29,10 @@ exports.alarmInfo = async (req, res, next) => {
         LEFT JOIN (SELECT DISTINCT ON (alarm_id) * FROM alarm_tail) alarm_tail 
         ON alarm_tail.alarm_id = alarms.alarm_id and alarm_tail.status = true
         WHERE COALESCE(alarms.alarm_id::text, '') !~ ${str(ZERO_ID_SQL_REGEX)}
+        ORDER BY alarms.alarmmsg_time ASC, alarms.id ASC
         `;
+    // ORDER BY: oldest first, the same order the live alarms are added to the list, so a page reload shows them
+    // in the same order (earlier: no ORDER BY - PostgreSQL returned the rows in any order)
     // Map labels need the track's range, which the alarms table does not keep: take the last saved radar
     // range of that track from track_points (live alarms only; an archived "<id>@<time>" alarm is an old target).
     // (earlier: no range in this list, so every label built from it showed "Range: N/A m" until the next radar update)
