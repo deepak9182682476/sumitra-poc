@@ -757,9 +757,12 @@
 </div> -->
 <!-- ===== Header tools: Manual Input + VMS + Track History ===== -->
 <div class="map-header-tools">
+  <!-- Manual Input button hidden: live radar data comes in automatically now, so manual entry is not needed.
+       The panel and its code are kept; remove this comment around the button to show it again.
   <button type="button" class="header-tool-btn tool-manual" [class.active]="showSimPanel" (click)="showSimPanel = !showSimPanel" title="Manual Input">
       <i class="fa fa-crosshairs" aria-hidden="true"></i>
   </button>
+  -->
   <button type="button" class="header-tool-btn tool-vms" [class.active]="showVms" (click)="showVms = !showVms" title="VMS — Live Camera Feeds">
       <i class="fa fa-video-camera" aria-hidden="true"></i>
   </button>
