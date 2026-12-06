@@ -1,0 +1,22 @@
+# SUMITRA C2 server as a systemd service (REST :3058, WebSocket :8082, Kafka consumers).
+# Install with deploy/install_services.sh (stops the copy started in a terminal first).
+# Runs node directly (not nodemon): edits to server files need "sudo systemctl restart sumitra-server".
+# On stop / restart the Kafka consumers leave their group first (topic.js), so radar data resumes at once.
+[Unit]
+Description=SUMITRA C2 server (REST 3058, WebSocket 8082, Kafka)
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/Documents/Sunderban/bhuj_poc/application/server
+Environment=PATH=/home/ubuntu/.nvm/versions/node/v14.21.3/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/home/ubuntu/.nvm/versions/node/v14.21.3/bin/node server.js
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

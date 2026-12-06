@@ -575,7 +575,12 @@ export class HeaderComponent implements OnInit, OnDestroy {
     }
   }
 
+  openedModalType: string = null;
+
   openModal(template: TemplateRef<any>, type, item: any = null) {
+    // A double-click opened the same dialog twice; the extra copy stayed on top and blocked the page.
+    // While a dialog opened here is still showing, a second click does nothing.
+    if (this.openedModalType === type && this.modalService.getModalsCount() > 0) return;
     if (type === "login") {
       this.signInData = {
         isSubmitted: false,
@@ -594,6 +599,7 @@ export class HeaderComponent implements OnInit, OnDestroy {
       }
     }
     this.modalRef = this.modalService.show(template, this.config);
+    this.openedModalType = type;
   }
 
   setPreferences(form: any) {

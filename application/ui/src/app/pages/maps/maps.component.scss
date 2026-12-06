@@ -1934,10 +1934,20 @@ ng-scrollbar.lc-list-items {
     top: 16px;
     left: 16px;
     display: flex;
-    border: 1px solid #3a4652;
-    border-radius: 8px;
-    overflow: hidden;
-    background: rgba(13, 17, 23, 0.85);
+    align-items: stretch;
+    // earlier: the box below was on .feed-toggle itself, so it also wrapped SD | HD and the two selectors looked merged
+    // border: 1px solid #3a4652;
+    // border-radius: 8px;
+    // overflow: hidden;
+    // background: rgba(13, 17, 23, 0.85);
+    .feed-src {
+      display: flex;
+      gap: 0;
+      border: 1px solid #3a4652;
+      border-radius: 8px;
+      overflow: hidden;
+      background: rgba(13, 17, 23, 0.85);
+    }
     button {
       height: 34px;
       padding: 0 20px;
@@ -2538,6 +2548,9 @@ img.video-tag.no-video-dim { opacity: 0.35; }
 }
 .video-sec:fullscreen .video-wrapper .no-video { font-size: 30px; letter-spacing: 4px; }
 
+/* Day / Thermal group inside .feed-toggle: same small separate buttons as before in the normal view */
+.feed-toggle .feed-src { display: flex; gap: 2px; }
+
 /* V9: SD | HD - small segmented selector next to Day / Thermal (same look as 1x | 2x | 4x) */
 .feed-toggle .feed-q {
   display: flex;
@@ -2561,6 +2574,8 @@ img.video-tag.no-video-dim { opacity: 0.35; }
 }
 .video-sec:fullscreen .feed-toggle .feed-q {
   margin-left: 10px;
-  border-radius: 4px;
+  // border-radius: 4px;   (earlier)
+  border-radius: 8px;     /* same corners as the Day / Thermal box next to it */
+  background: rgba(13, 17, 23, 0.85);
   button.seg { height: 34px; padding: 0 12px; font-size: 12px; }
 }

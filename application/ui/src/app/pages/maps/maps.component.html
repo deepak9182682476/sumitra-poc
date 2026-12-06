@@ -180,8 +180,12 @@
                             <!-- V5: the feed stopped (no frame for more than 3 s); the last frame stays underneath, dimmed -->
                             <div class="no-video" *ngIf="!useDemoFeed('slew') && videoHealth.isDown(slewFeedUrl)">NO VIDEO</div>
                             <div class="feed-toggle">
-                              <button [class.active]="!isThermalFeed" (click)="isThermalFeed=false">Day</button>
-                              <button [class.active]="isThermalFeed" (click)="isThermalFeed=true">Thermal</button>
+                              <!-- Day / Thermal in their own group, so in full screen their box doesn't also wrap SD | HD
+                                   (earlier: the two buttons sat directly in .feed-toggle) -->
+                              <span class="feed-src">
+                                <button [class.active]="!isThermalFeed" (click)="isThermalFeed=false">Day</button>
+                                <button [class.active]="isThermalFeed" (click)="isThermalFeed=true">Thermal</button>
+                              </span>
                               <!-- V9: picture quality, same quiet style as the 1x | 2x | 4x selector -->
                               <span class="feed-q" *ngIf="slewCanHd && !useDemoFeed('slew')" title="Picture quality: SD = up to 720 lines, HD = the camera's full size">
                                 <button class="seg" [class.active]="!slewHd" (click)="slewHd=false">SD</button>
@@ -753,9 +757,12 @@
 </div> -->
 <!-- ===== Header tools: Manual Input + VMS + Track History ===== -->
 <div class="map-header-tools">
+  <!-- Manual Input button hidden: live radar data comes in automatically now, so manual entry is not needed.
+       The panel and its code are kept; remove this comment around the button to show it again.
   <button type="button" class="header-tool-btn tool-manual" [class.active]="showSimPanel" (click)="showSimPanel = !showSimPanel" title="Manual Input">
       <i class="fa fa-crosshairs" aria-hidden="true"></i>
   </button>
+  -->
   <button type="button" class="header-tool-btn tool-vms" [class.active]="showVms" (click)="showVms = !showVms" title="VMS — Live Camera Feeds">
       <i class="fa fa-video-camera" aria-hidden="true"></i>
   </button>

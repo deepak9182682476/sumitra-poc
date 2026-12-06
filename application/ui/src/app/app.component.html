@@ -1,6 +1,10 @@
 <!--The content below is only a placeholder and can be replaced.-->
 
 <div class="wrapper default-theme" app-theme>
+    <!-- Live link to the C2 server lost (server restart / network): the UI retries every 3 s -->
+    <div class="link-lost-banner" *ngIf="(alarmService.linkUp | async) === false" role="alert">
+        <span class="dot"></span> LINK LOST &middot; no live alarms or tracks &middot; reconnecting&hellip;
+    </div>
     <!-- Header -->
     <app-header *ngIf="showHeader"></app-header>
     <!-- Header -->
