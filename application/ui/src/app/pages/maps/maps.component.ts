@@ -46,7 +46,8 @@ import { RndfService } from "src/app/services/rndf.service";
 import { ActivatedRoute, Router } from "@angular/router";
 import { DiagnosticsService } from "src/app/services/diagnostics.service";
 import { AlarmDataService } from '../../shared/alarm-data.service';
-import { server_info, stream_urls } from "../../../config/config";
+// import { server_info, stream_urls } from "../../../config/config";   (earlier)
+import { server_info, stream_urls, ship_platform } from "../../../config/config";
 import { VideoHealth } from "./video-health";
 
 const CustomGeoJson = require("geojson");
@@ -2579,6 +2580,11 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
         }
         tableHtml += "</tr>";
       }
+      // Ship sensors (config ship_platform): how fresh the live ship position is
+      const shipNote = cfeatures.map((f) => f.get("ship_note")).filter((n) => !!n)[0];
+      if (shipNote) {
+        tableHtml += "<tr><th>Ship position: &nbsp;</th><td>" + this.escapeHtml(shipNote) + "</td></tr>";
+      }
       tableHtml += "</table>";
       if (this.overlayElement && this.overlayElement.nativeElement) {
         this.overlayElement.nativeElement.innerHTML = tableHtml;
@@ -2614,6 +2620,8 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
           this.updateUavPosition(results);
         } else if (results && results.category === "drone_telemetry") {
           this.onKafkaDroneTelemetry(results.data);
+        } else if (results && results.category === "platform_status") {
+          this.onPlatformStatus(results.data);   // ship position: move the ship's sensor icons
         } else if (results && results.category === "ugvpath") {
           if (results) {
             let layer = this.findLayer("ugvpath");
@@ -3833,6 +3841,98 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.lastKafkaTelemetryAt = Date.now();
     this.syncUavState(d);
     this.applyDroneTelemetry(d, d.drone_key || d.drone_id || "default", "kafka");
+  }
+
+  // ---------------- Ship position (Kafka platform_status, integrator guide v3.9 item 28 / 6.3) ----------------
+  // The radar, the camera and the UAV dock are on a ship. The backend forwards 'platform_status' once a second;
+  // the sensors listed in config.ts -> ship_platform are moved with it. Map only: the sensors table is not changed.
+  // Before the first message the icons stay at their sensors-table position. valid:false (radar quiet over 10 s)
+  // or no message for ship_platform.stale_after_s: the icons stay where they are, drawn greyed, and their popup
+  // says how old the position is.
+  shipStatus: any = null;        // last platform_status message
+  private shipStatusAt = 0;      // when it arrived (Date.now())
+  private shipStaleTimer: any = null;
+
+  private isLatLon(p: any): boolean {
+    return !!p && p.latitude !== null && p.longitude !== null && p.latitude !== undefined && p.longitude !== undefined &&
+      isFinite(Number(p.latitude)) && isFinite(Number(p.longitude));
+  }
+
+  onPlatformStatus(m: any) {
+    if (!m || !this.isLatLon(m.radar)) return;   // no radar position: ignore the message
+    this.shipStatus = m;
+    this.shipStatusAt = Date.now();
+    if (!this.shipStaleTimer) {
+      this.ngZone.runOutsideAngular(() => { this.shipStaleTimer = setInterval(() => this.checkShipStale(), 2000); });
+    }
+    const age = Number(m.age_s);
+    if (m.valid === false) {
+      this.markShipSensorsStale(isFinite(age) ? age : null);
+      return;
+    }
+    const radar = [Number(m.radar.longitude), Number(m.radar.latitude)];
+    const camera = this.isLatLon(m.camera) ? [Number(m.camera.longitude), Number(m.camera.latitude)] : radar;
+    const heading = m.heading_deg !== null && m.heading_deg !== undefined && isFinite(Number(m.heading_deg)) ? Number(m.heading_deg) : null;
+    const note = "live" + (isFinite(age) ? " (" + age.toFixed(1) + " s)" : "") + (heading !== null ? ", heading " + heading.toFixed(1) + "\u00b0" : "");
+    this.forEachShipSensor((feature, role) => {
+      const pos = role === "camera" ? camera : radar;   // radar and dock -> radar position
+      feature.setProperties({ ship_stale: false, ship_note: note }, true);
+      feature.getGeometry().setCoordinates(pos.slice());   // redraws the (clustered) layer
+    });
+    // UAV dock = same ship: the "UAV (no live data)" placeholder marker (sits on the dock until the first live
+    // fix) follows the radar position. This is NOT where RTL goes: RTL sends no position, the drone flies to its
+    // own home (normally where it took off), which stays behind if the ship moves after take-off.
+    if (ship_platform.move_uav_home) {
+      this.uavHome = radar.slice();
+      if (this.uavMarkers["uav-home"]) this.setUavMarker("uav-home", radar, false, "", 0);
+    }
+  }
+
+  // Calls fn for each map feature of THIS ship (config ship_platform): sensors-table icons by sensor_id,
+  // and the UAV dock "H" icon(s) of layer "uav" by uav_id. Other sensors and docks are never touched.
+  private forEachShipSensor(fn: (feature: any, role: "radar" | "camera" | "dock") => void) {
+    const num = (a: any) => (Array.isArray(a) ? a.map((x) => Number(x)).filter((x) => isFinite(x)) : []);
+    const radar = num(ship_platform.radar), camera = num(ship_platform.camera), dock = num(ship_platform.dock);
+    const dockUav = num((ship_platform as any).dock_uav);
+    if (!this.olmap || !(radar.length + camera.length + dock.length + dockUav.length)) return;
+    const types = (this.commonService.apiConfig.sensor_types || []).map((t: any) => t.sensor_type);
+    this.olmap.getLayers().getArray().forEach((layer: any) => {
+      const title = layer.get("title");
+      const isSensorLayer = types.indexOf(title) !== -1;
+      if ((!isSensorLayer && title !== "uav") || !layer.getSource) return;
+      let src = layer.getSource();
+      if (src && typeof src.getSource === "function") src = src.getSource();   // clustered layer -> its features
+      if (!src || typeof src.getFeatures !== "function") return;
+      src.getFeatures().forEach((f: any) => {
+        if (!f.getGeometry() || f.getGeometry().getType() !== "Point") return;
+        if (isSensorLayer) {
+          const id = Number(f.get("sensor_id"));
+          if (camera.indexOf(id) !== -1) fn(f, "camera");
+          else if (radar.indexOf(id) !== -1) fn(f, "radar");
+          else if (dock.indexOf(id) !== -1) fn(f, "dock");
+        } else if (dockUav.indexOf(Number(f.get("uav_id"))) !== -1) {
+          fn(f, "dock");
+        }
+      });
+    });
+  }
+
+  private markShipSensorsStale(ageS: number) {
+    const note = ageS !== null && ageS !== undefined ? Math.round(ageS) + " s old" : "old";
+    this.forEachShipSensor((feature) => {
+      if (feature.get("ship_stale") === true && feature.get("ship_note") === note) return;
+      feature.setProperties({ ship_stale: true, ship_note: note }, true);
+      feature.changed();   // redraw greyed
+    });
+  }
+
+  // No platform_status for a while (Kafka or the integrator stopped): grey the icons ourselves
+  private checkShipStale() {
+    if (!this.shipStatus || this.shipStatus.valid === false) return;
+    const silentS = (Date.now() - this.shipStatusAt) / 1000;
+    if (silentS < (ship_platform.stale_after_s || 15)) return;
+    const age = Number(this.shipStatus.age_s);
+    this.markShipSensorsStale((isFinite(age) ? age : 0) + silentS);
   }
 
   private applyDroneTelemetry(raw: any, key: string, source: "kafka" | "poll" = "poll") {
@@ -6475,6 +6575,8 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
 
     var self = this;
 
+    var staleShipStyle = null;   // greyed icon for ship sensors with a stale position
+    var shipDockStyles = [null, null];   // the ship's UAV dock: [live, stale], labelled "Dock (ship)"
     var styleFunction = function (feature) {
       try {
         if (
@@ -6513,6 +6615,41 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
           try {
             let vectorfeature = feature.getProperties();
             var iconStyle;
+
+            // The ship's UAV dock (config ship_platform.dock_uav, layer "uav"): labelled "Dock (ship)", not home / RTL -
+            // RTL flies to the drone's own home (where it took off), not to this icon. Greyed too when the ship position is stale.
+            if (
+              layeroptions.LayerTitle === "uav" && feature.getGeometry().getType() == "Point" && layeroptions.Style.type == "image" &&
+              vectorfeature.features && vectorfeature.features.length === 1 &&
+              ((ship_platform as any).dock_uav || []).map(Number).indexOf(Number(vectorfeature.features[0].get("uav_id"))) !== -1
+            ) {
+              const stale = vectorfeature.features[0].get("ship_stale") === true;
+              if (!shipDockStyles[stale ? 1 : 0]) {
+                shipDockStyles[stale ? 1 : 0] = new Style({
+                  image: new Icon({ src: layeroptions.Style.source, scale: layeroptions.Style.scale, opacity: stale ? 0.35 : 1 }),
+                  text: new Text({
+                    text: "Dock (ship)",
+                    offsetY: -22,   // above the icon: the "UAV (no live data)" label of the UAV marker is below it
+                    font: "bold 11px sans-serif",
+                    fill: new Fill({ color: stale ? "#9e9e9e" : "#ffffff" }),
+                    stroke: new Stroke({ color: "#000000", width: 3 }),
+                  }),
+                });
+              }
+              return shipDockStyles[stale ? 1 : 0];
+            }
+            // Ship sensors (config ship_platform): drawn greyed while the ship position is stale
+            if (
+              feature.getGeometry().getType() == "Point" && layeroptions.Style.type == "image" &&
+              vectorfeature.features && vectorfeature.features.some((f) => f.get("ship_stale") === true)
+            ) {
+              if (!staleShipStyle) {
+                staleShipStyle = new Style({
+                  image: new Icon({ src: layeroptions.Style.source, scale: layeroptions.Style.scale, opacity: 0.35 }),
+                });
+              }
+              return staleShipStyle;
+            }
 
             if (
               feature.getGeometry().getType() == "Point" &&

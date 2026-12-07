@@ -186,6 +186,7 @@ function callingRadarKafka() {
   const start = () => run().catch(retryRadar);
   start();
   callingDroneTelemetryKafka(kafka);
+  callingPlatformStatusKafka(kafka);
 }
 
 // Drone position from Kafka topic 'drone_telemetry' (spec v2, 1 message/second):
@@ -221,6 +222,49 @@ function callingDroneTelemetryKafka(kafka) {
   };
   const start = () => run().catch(async (err) => {
     if (!warned) { console.log("drone_telemetry not available yet (" + err.message + ") - retrying every 30 s. UI still polls /telemetry."); warned = true; }
+    try { if (consumer) { kafkaConsumers.delete(consumer); await consumer.disconnect(); } } catch (e) {}
+    setTimeout(start, 30000);
+  });
+  start();
+}
+
+// Ship position from Kafka topic 'platform_status' (integrator guide v3.9, item 28 / section 6.3), 1 message/second
+// while radar tracks arrive:
+// {category:"platform_status", valid, radar:{latitude,longitude}, camera:{latitude,longitude}, heading_deg, age_s, samples, spread_m, time}
+// Built like drone_telemetry: own consumer group, retry every 30 s, leaves its group cleanly on stop.
+// Only forwarded to the map over the WebSocket - the sensors table is NOT updated (map only).
+function callingPlatformStatusKafka(kafka) {
+  if (!env.platform_status_kafka) return;
+  let warned = false;
+  let consumer = null;
+  const isPos = (p) => p && isFinite(Number(p.latitude)) && isFinite(Number(p.longitude));
+  const run = async () => {
+    consumer = kafka.consumer({ groupId: 'platform-status-sumitra-' + require('os').hostname() });
+    kafkaConsumers.add(consumer);
+    await consumer.connect();
+    await consumer.subscribe({ topic: 'platform_status', fromBeginning: false });
+    console.log('Listening to Kafka topic platform_status');
+    warned = false;
+    await consumer.run({
+      eachMessage: async ({ message }) => {
+        try {
+          const d = JSON.parse(message.value.toString());
+          // "valid": false messages are forwarded too (the map greys the icons); a message without a radar position is ignored
+          if (!d || !isPos(d.radar)) return;
+          request({
+            url: env.base_url + "/communication/to-ui",
+            method: "POST",
+            json: true,
+            body: { category: "platform_status", data: d },
+          }, () => {});
+        } catch (err) {
+          console.error("platform_status parse error:", err.message);
+        }
+      },
+    });
+  };
+  const start = () => run().catch(async (err) => {
+    if (!warned) { console.log("platform_status not available yet (" + err.message + ") - retrying every 30 s. Sensor icons stay at their sensors-table position."); warned = true; }
     try { if (consumer) { kafkaConsumers.delete(consumer); await consumer.disconnect(); } } catch (e) {}
     setTimeout(start, 30000);
   });

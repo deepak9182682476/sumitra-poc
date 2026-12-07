@@ -83,6 +83,21 @@ export const stream_urls = {
     DEMO_FEED: 'off',
 }
 
+// Ship position (integrator guide v3.9, item 28 / section 6.3): the radar, the camera and the UAV dock are on a SHIP.
+// The backend forwards Kafka 'platform_status' (1 message/second) and the map moves THESE sensors' icons with the ship.
+// Values are sensor_id numbers from the sensors table (Configuration -> Sensor). Other sensors never move.
+// The sensors table is not changed: until the first message the icons stay at their table position.
+// After a change here: bash deploy/build_ui.sh
+export const ship_platform = {
+    radar: [161],          // RADAR sensor(s) on the ship   -> moved to platform_status.radar
+    camera: [217],         // TI / EOIR camera(s) on the ship -> moved to platform_status.camera
+    dock: [] as number[],  // UAV dock sensor(s), if the dock has a row in the sensors table -> moved to platform_status.radar
+    dock_uav: [5],         // UAV dock "H" icon(s): uav_id from the uav table (map layer "uav"), labelled "Dock (ship)" -> moved to platform_status.radar
+    move_uav_home: true,   // also move the "UAV (no live data)" placeholder marker with the ship (it sits on the dock). Not the RTL point:
+                           // RTL sends no position, the drone flies to its own home (where it took off)
+    stale_after_s: 15,     // no platform_status for this long -> grey the icons (the integrator also sends valid:false after 10 s)
+};
+
 export const server = {
     SERVER_URL: 'http://' + server_info.SERVER_IP + ':3058',
     API_URL: 'http://' + server_info.SERVER_IP + ':3058/api',

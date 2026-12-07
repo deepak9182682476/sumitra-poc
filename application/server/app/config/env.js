@@ -44,6 +44,9 @@ const env = {
   // Also read the drone position from Kafka topic 'drone_telemetry' (spec v2). Optional - the UI also polls :7999/telemetry.
   // Set DRONE_TELEMETRY_KAFKA=off in .env to switch it off.
   drone_telemetry_kafka: (process.env.DRONE_TELEMETRY_KAFKA || 'on') !== 'off',
+  // Ship position (radar / camera / UAV dock are on a ship) from Kafka topic 'platform_status', 1 message/second.
+  // Map only - nothing is written to the sensors table. Set PLATFORM_STATUS_KAFKA=off in .env to switch it off.
+  platform_status_kafka: (process.env.PLATFORM_STATUS_KAFKA || 'on') !== 'off',
   tcp_port: process.env.TCP_SOCKET_PORT,
   tcp_port_send_command: process.env.TCP_SOCKET_PORT_SEND_CMD,
   iffThreshold: 70,

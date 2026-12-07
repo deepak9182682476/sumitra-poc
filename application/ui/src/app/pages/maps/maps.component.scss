@@ -1593,9 +1593,14 @@ ng-scrollbar.lc-list-items {
   color: #fff;
   background: rgba(0, 0, 0, 0.7);
   border-radius: 8px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  // earlier: one line, cut off in the small UAV panel ("...click inside a detectio...")
+  // white-space: nowrap;
+  // overflow: hidden;
+  // text-overflow: ellipsis;
+  white-space: normal;      /* wraps onto a 2nd line when the panel is narrow */
+  width: max-content;       /* short messages stay one line, centred */
+  text-align: center;
+  line-height: 1.3;
   pointer-events: none;
 }
 .uav-fs-tools { display: none; }
