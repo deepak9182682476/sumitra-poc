@@ -3852,6 +3852,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   shipStatus: any = null;        // last platform_status message
   private shipStatusAt = 0;      // when it arrived (Date.now())
   private shipStaleTimer: any = null;
+  private shipMovedUavHome = false;   // the "UAV (no live data)" marker has been put on the ship position
 
   private isLatLon(p: any): boolean {
     return !!p && p.latitude !== null && p.longitude !== null && p.latitude !== undefined && p.longitude !== undefined &&
@@ -3884,7 +3885,10 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     // own home (normally where it took off), which stays behind if the ship moves after take-off.
     if (ship_platform.move_uav_home) {
       this.uavHome = radar.slice();
-      if (this.uavMarkers["uav-home"]) this.setUavMarker("uav-home", radar, false, "", 0);
+      if (this.uavMarkers["uav-home"]) {
+        this.setUavMarker("uav-home", radar, false, "", 0);   // also clears the greyed look
+        this.shipMovedUavHome = true;
+      }
     }
   }
 
@@ -3924,6 +3928,12 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       feature.setProperties({ ship_stale: true, ship_note: note }, true);
       feature.changed();   // redraw greyed
     });
+    // The "UAV (no live data)" marker greys too, but only once it sits on the ship (moved by a valid message).
+    // The live drone icon (from drone_telemetry) is never greyed by this.
+    const home = this.uavMarkers["uav-home"];
+    if (ship_platform.move_uav_home && this.shipMovedUavHome && home) {
+      home.setStyle(this.uavStyle(home.get("rotation") || 0, false, "UAV (no live data)", true));
+    }
   }
 
   // No platform_status for a while (Kafka or the integrator stopped): grey the icons ourselves
@@ -4849,20 +4859,23 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     return this.uavMarkerLayer;
   }
 
-  private uavStyle(rotation: number, live: boolean, label: string) {
+  // stale: the "UAV (no live data)" marker sits on the ship and the ship position is stale -> greyed like the ship icons
+  private uavStyle(rotation: number, live: boolean, label: string, stale: boolean = false) {
     return new Style({
       image: new Icon({
         src: "assets/sensor-icons/UAV-26px.svg",
         scale: 1.3,
         rotation: rotation,
         rotateWithView: true,
-        opacity: live ? 1 : 0.6,
+        // opacity: live ? 1 : 0.6,   (earlier)
+        opacity: live ? 1 : stale ? 0.35 : 0.6,
       }),
       text: new Text({
         text: label,
         offsetY: 24,
         font: "bold 11px sans-serif",
-        fill: new Fill({ color: live ? "#00e5ff" : "#bbbbbb" }),
+        // fill: new Fill({ color: live ? "#00e5ff" : "#bbbbbb" }),   (earlier)
+        fill: new Fill({ color: live ? "#00e5ff" : stale ? "#8a8a8a" : "#bbbbbb" }),
         stroke: new Stroke({ color: "#000000", width: 3 }),
       }),
     });
