@@ -42,6 +42,7 @@ export const server_info = {
     INTEGRATOR_TIMEOUT_MS: 3000,
     INTEGRATOR_VISUAL_TRACK_TIMEOUT_MS: 8000,
     INTEGRATOR_LRF_TIMEOUT_MS: 12000,   // POST /lrf/fire: on site one fire can take up to ~9 s (site update 8 Dec)
+    INTEGRATOR_ZOOM_STEP_TIMEOUT_MS: 5000,   // POST /zoom/step (Z+ / Z-): up to ~3.5 s when the camera is slow to answer (integrator 9 Dec)
     // Resolution of the UAV camera picture (ICD 6.2). Clicked points are sent in these pixels,
     // whatever size the video window is on screen.
     UAV_VIDEO_WIDTH: 1280,

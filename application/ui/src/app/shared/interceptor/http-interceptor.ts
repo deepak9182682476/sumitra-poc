@@ -46,8 +46,11 @@ export class HttpInterceptorService implements HttpInterceptor {
         //     ? Number(cfg.INTEGRATOR_VISUAL_TRACK_TIMEOUT_MS || 8000)
         //     : Number(cfg.INTEGRATOR_TIMEOUT_MS || 3000);   (earlier: /lrf/fire 8 s)
         // Site update 8 Dec: on site the laser can take ~3 s to answer and one fire up to ~9 s, so /lrf/fire gets 12 s
+        // Z+ / Z- (9 Dec): one /zoom/step press can take up to ~3.5 s when the camera is slow to answer, so it gets 5 s
         const ms = req.url.indexOf('/lrf/fire') !== -1
             ? Number(cfg.INTEGRATOR_LRF_TIMEOUT_MS || 12000)
+            : req.url.indexOf('/zoom/step') !== -1
+            ? Number(cfg.INTEGRATOR_ZOOM_STEP_TIMEOUT_MS || 5000)
             : req.url.indexOf('/visual_track/') !== -1
             ? Number(cfg.INTEGRATOR_VISUAL_TRACK_TIMEOUT_MS || 8000)
             : Number(cfg.INTEGRATOR_TIMEOUT_MS || 3000);

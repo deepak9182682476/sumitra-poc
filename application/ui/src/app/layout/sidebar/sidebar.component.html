@@ -40,7 +40,7 @@
                         </p>
 
                         <div class="alr-items pb-2" [class.uav-target]="isUavTarget(item)"
-                            *ngFor="let item of obj.value | search:'alarm_id,zone_id,formatted_zone_id,agu_no,radar_id,id':searchValue;let caIndex=index;">
+                            *ngFor="let item of obj.value | search:'alarm_id,zone_id,formatted_zone_id,agu_no,radar_id,id,event_id':searchValue;let caIndex=index;"><!-- search also by Track ID (event_id); earlier keys: alarm_id,zone_id,formatted_zone_id,agu_no,radar_id,id -->
                             <p class="alarm_id">
                                 {{item?.alarm_id ? getTranslationLang("alarm") + ' - ' + item?.id : '--'}}</p>
                             <!-- <p>{{"zone name : Kochi"}}

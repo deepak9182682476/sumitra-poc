@@ -2,8 +2,8 @@
     "_comment": "Site copy (V8): AVGS50 EO/IR and the UAV camera only, no mock videos. Start with: python3 src/app.py --config config.site.json",
     "cameras": {
         "connection_details": {
-            "eo": "rtsp://192.168.2.71:9001/video",
-            "ir": "rtsp://192.168.2.71:9000/video",
+            "eo": "rtsp://192.168.2.46:9001/video",
+            "ir": "rtsp://192.168.2.46:9000/video",
             "uav": "rtsp://192.168.144.33:8554/live"
         }
     },

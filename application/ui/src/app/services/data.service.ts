@@ -353,6 +353,17 @@ export class DataService {
     return this.http.post(`${server_info.CAMERA_API}/zoom/digital`, { factor, lens }).pipe(catchError(this.keepError));
   }
 
+  // Z+ / Z- preset zoom (integrator 9 Dec 2026): one press = one preset up / down, on both lenses.
+  // 200 {status ok, zoom: {eo: {from, to, at_limit, sent, label, confirmed}, ir: {...}}, auto_zoom};
+  // at the last / first preset: at_limit true, sent false (nothing goes to the camera). 400 bad dir / lens; 501 no presets.
+  public cameraZoomStep(dir: '+' | '-', lens: string = "both") {
+    return this.http.post(`${server_info.CAMERA_API}/zoom/step`, { dir, lens }).pipe(catchError(this.keepError));
+  }
+  // Preset table of the camera fitted now: {eo: [{data, label, band}], ir: [...]}. The Z+ / Z- range comes only from here.
+  public cameraZoomPresets() {
+    return this.http.get(`${server_info.CAMERA_API}/zoom/presets`).pipe(catchError(this.keepError));
+  }
+
   public slewOnce(body: any) {
     return this.http.post(`${server_info.CAMERA_API}/ptz`, body).pipe(
       catchError(this.handleError)

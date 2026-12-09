@@ -31,12 +31,12 @@ const env = {
   // peer_host: process.env.PEER_HOST || '192.168.3.197',   // earlier
   // Integrator PC (review M1): ONE setting, INTEGRATOR_HOST in .env, gives the Kafka broker and the other-PC address.
   // The UI uses the same address from INTEGRATOR_HOST in ui/src/config/config.ts. PEER_HOST / KAFKA_BROKERS still override it.
-  integrator_host: process.env.INTEGRATOR_HOST || '172.16.8.213',
-  peer_host: process.env.PEER_HOST || process.env.INTEGRATOR_HOST || '172.16.8.213',
+  integrator_host: process.env.INTEGRATOR_HOST || '192.168.144.150',
+  peer_host: process.env.PEER_HOST || process.env.INTEGRATOR_HOST || '192.168.144.150',
   // Kafka broker(s) the radar consumer reads 'radar_processed' from (comma-separated)
   // kafka_brokers: (process.env.KAFKA_BROKERS || '172.16.8.237:9092').split(',').map(b => b.trim()),   // earlier
   // kafka_brokers: (process.env.KAFKA_BROKERS || '192.168.3.197:9092').split(',').map(b => b.trim()),   // earlier
-  kafka_brokers: (process.env.KAFKA_BROKERS || ((process.env.INTEGRATOR_HOST || '172.16.8.213') + ':9092')).split(',').map(b => b.trim()),
+  kafka_brokers: (process.env.KAFKA_BROKERS || ((process.env.INTEGRATOR_HOST || '192.168.144.150') + ':9092')).split(',').map(b => b.trim()),
   // Old calls to the other PC that nothing serves any more (review S4): port 5000 (/rtl, /takeoff, /command,
   // /start|stop/record), TCP 3250 / 3251 and the direct SDE UDP route (/api/uav, binds UDP 3250 / 3257).
   // Off by default; set LEGACY_PEER_CALLS=on in .env to switch them back on. The code is kept.

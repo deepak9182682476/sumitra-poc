@@ -52,6 +52,21 @@
     </div>
   </div>
 
+  <!-- Z- / Z+ preset zoom (integrator 9 Dec 2026): one click = one preset on both lenses. The rocker above stays for fine zoom.
+       Range only from GET /zoom/presets and at_limit (no preset numbers in the UI). Also Shift + "+" / Shift + "-". -->
+  <div class="joy-zstep" *ngIf="zsShow">
+    <button type="button" class="joy-zsbtn" [class.busy]="zsBusy" [disabled]="!enabled || zsBusy || zsAtLimit('-')"
+            [title]="zsAtLimit('-') ? 'First preset (widest)' : 'Zoom out one preset (Shift + -)'" (click)="zoomStep('-')">Z&minus;</button>
+    <span class="joy-zstxt" [class.rocker]="zsRocker" [title]="zsTitle">
+      <span class="eo">{{ zsText('eo') }}<span class="q" *ngIf="zsUnconfirmed">?</span></span>
+      <span class="ir" *ngIf="zsIrDiffers">IR {{ zsText('ir') }}</span>
+    </span>
+    <button type="button" class="joy-zsbtn" [class.busy]="zsBusy" [disabled]="!enabled || zsBusy || zsAtLimit('+')"
+            [title]="zsAtLimit('+') ? 'Last preset (longest range)' : 'Zoom in one preset (Shift + +)'" (click)="zoomStep('+')">Z+</button>
+  </div>
+  <div class="joy-msg warn" *ngIf="zsShow && zsMsg">{{ zsMsg }}</div>
+  <div class="joy-msg" *ngIf="zsShow && zsNote">{{ zsNote }}</div>
+
   <!-- Camera angle from /health (the stick numbers above are speeds -1..1, not angles) -->
   <div class="joy-angle" *ngIf="showAngle" [title]="angleTitle">
     <span class="tag">CAMERA</span>

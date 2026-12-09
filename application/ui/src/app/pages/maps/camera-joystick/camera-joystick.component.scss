@@ -14,7 +14,8 @@ $warn: #ffb300;
   flex-direction: column;
   gap: 4px;
   user-select: none;
-  &.off .joy-pad, &.off .joy-zoom, &.off .joy-read { opacity: 0.35; pointer-events: none; }
+  // &.off .joy-pad, &.off .joy-zoom, &.off .joy-read { opacity: 0.35; pointer-events: none; }   (before Z+ / Z-)
+  &.off .joy-pad, &.off .joy-zoom, &.off .joy-read, &.off .joy-zstep { opacity: 0.35; pointer-events: none; }
 }
 
 .joy-main { display: flex; align-items: center; gap: 8px; }
@@ -229,3 +230,46 @@ $warn: #ffb300;
 
 /* CAMERA PAN / TILT line: may wrap instead of pushing "(sent)" out of the column (full screen showed a side scrollbar) */
 .joy-angle { flex-wrap: wrap; row-gap: 2px; min-width: 0; }
+
+// Z- / Z+ preset zoom row (9 Dec 2026)
+.joy-zstep {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.joy-zsbtn {
+  flex: 0 0 auto;
+  min-width: 34px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid $edge;
+  border-radius: 3px;
+  background: $btn;
+  color: $text;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  &:hover:not(:disabled) { border-color: $accent; }
+  &:disabled { opacity: 0.35; cursor: default; }
+  &.busy { opacity: 0.6; cursor: progress; }
+}
+.joy-zstxt {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+  color: $text;
+  font-size: 11px;
+  text-align: center;
+  .ir { color: $label; font-size: 10px; }
+  .q { color: $warn; font-weight: 700; margin-left: 3px; }
+  &.rocker { opacity: 0.6; }
+}
+// full screen: as large as the rocker buttons
+:host-context(.video-sec:fullscreen) {
+  .joy-zstep { gap: 10px; }
+  .joy-zsbtn { min-width: 60px; height: 40px; font-size: 16px; border-radius: 6px; }
+  .joy-zstxt { font-size: 15px; .ir { font-size: 13px; } }
+}

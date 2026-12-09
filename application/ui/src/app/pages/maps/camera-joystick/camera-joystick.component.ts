@@ -48,6 +48,8 @@ export class CameraJoystickComponent implements OnDestroy {
   @Output() trackingStopped = new EventEmitter<void>();
   /** who steers the camera now, from every answer */
   @Output() controlChange = new EventEmitter<CamControl>();
+  /** a Z+ / Z- press went to the camera: the panel reads /health again (digital zoom is back to 1x) */
+  @Output() zoomStepped = new EventEmitter<void>();
 
   // control state, each -1..1
   pan = 0;
@@ -79,6 +81,24 @@ export class CameraJoystickComponent implements OnDestroy {
   private gamepadActive = false;
   private blocked403 = false;
 
+  // ---- Z+ / Z- preset zoom (integrator 9 Dec 2026): one press = one preset up / down on both lenses ----
+  // The range comes only from GET /zoom/presets and the at_limit in each answer: no preset number is written here,
+  // so the AVGS30 (0-7) and the AVGS50 (EO 0-8, IR 0-9) work with the same code.
+  zsPresets: any = null;                                  // {eo: [{data, label, band}], ir: [...]}
+  zsHidden = false;                                       // 501 / integrator without presets: no Z+ / Z- row
+  zsNow: { [lens: string]: number } = { eo: null, ir: null };   // current preset per lens, null = unknown ("—")
+  zsReply: any = null;                                    // "zoom" part of the last /zoom/step answer
+  zsDir: '+' | '-' = null;                                // direction of that answer
+  zsBusy = false;                                         // a press is on its way: further presses are ignored
+  zsMsg = '';                                             // "Zoom not sent ..." next to the buttons
+  zsNote = '';                                            // "Auto-zoom paused ..." while radar tracking
+  zsRocker = false;                                       // zoomed with the rocker since the last preset: preset may differ
+  private zsModel: string = null;
+  private zsLoading = false;
+  private zsRetryAt = 0;
+  private zsNoteTimer: any = null;
+  private camControlNow = '';
+
   constructor(private dataService: DataService, private toastr: ToastrService, private zone: NgZone) {
     this.watchGamepads();
   }
@@ -98,6 +118,8 @@ export class CameraJoystickComponent implements OnDestroy {
     }
     if (j && j.zoom) this.zoomInfo = j.zoom;
     this.healthSeen = true;
+    this.camControlNow = h.control || '';
+    this.zsFromHealth(h);
     this.position = h.position && typeof h.position === 'object' ? h.position : null;
     // (the panel reads "control" from its own /health poll; emitting here, inside change detection, is not allowed)
   }
@@ -229,6 +251,12 @@ export class CameraJoystickComponent implements OnDestroy {
   onKeyDown(ev: KeyboardEvent) {
     if (!this.enabled || this.typing(ev)) return;
     if (ev.key === 'Escape') { this.releaseAll(true); return; }
+    // Shift + "+" = Z+, Shift + "-" = Z- (one preset per key press; plain + / - still drive the rocker)
+    if (ev.shiftKey && ['Equal', 'NumpadAdd', 'Minus', 'NumpadSubtract'].indexOf(ev.code) !== -1) {
+      ev.preventDefault();
+      if (!ev.repeat) this.zoomStep(ev.code === 'Equal' || ev.code === 'NumpadAdd' ? '+' : '-');
+      return;
+    }
     if (!this.keyAxis(ev.code)) return;
     ev.preventDefault();                   // arrows would scroll the page
     if (this.keys.has(ev.code)) return;    // key repeat
@@ -326,6 +354,7 @@ export class CameraJoystickComponent implements OnDestroy {
     if (this.inFlight) return;   // slow link: skip this tick, the integrator's dead-man covers a gap
     this.inFlight = true;
     this.sentSinceRelease = true;
+    if (this.zoom !== 0) { this.zsRocker = true; this.zsReply = null; }   // rocker zoom: the preset shown may be off now
     const body = { pan: this.round(this.pan), tilt: this.round(this.tilt), zoom: this.round(this.zoom), lens: this.lens };
     this.dataService.cameraJoystick(body).subscribe(
       (res: any) => { this.inFlight = false; this.onAnswer(res); },
@@ -421,6 +450,132 @@ export class CameraJoystickComponent implements OnDestroy {
     }, 700);
   }
 
+  // ---------------- Z+ / Z- preset zoom ----------------
+
+  /** /health: current preset per lens (zoom.last_eo / last_ir = last preset the integrator sent) and the camera model */
+  private zsFromHealth(h: any) {
+    const model = typeof h.camera_model === 'string' ? h.camera_model : '';
+    if (model !== this.zsModel && Date.now() >= this.zsRetryAt) {   // first answer, or another camera fitted
+      this.zsModel = model;
+      this.zsHidden = false;
+      this.zsPresets = null;
+      this.zsReply = null;
+      this.zsLoadPresets();
+    }
+    const z = h.zoom || {};
+    ['eo', 'ir'].forEach((l) => {
+      if (!(('last_' + l) in z)) return;                 // older build without it: keep the value from the last answer
+      const v = z['last_' + l];
+      const n = typeof v === 'number' && isFinite(v) ? v : null;
+      if (n !== this.zsNow[l]) {
+        this.zsNow[l] = n;
+        if (this.zsReply && this.zsReply[l] && this.zsReply[l].to !== n) this.zsReply = null;   // changed elsewhere (auto-zoom)
+      }
+    });
+  }
+
+  private zsLoadPresets() {
+    if (this.zsLoading) return;
+    this.zsLoading = true;
+    this.dataService.cameraZoomPresets().subscribe(
+      (p: any) => {
+        this.zsLoading = false;
+        this.zsPresets = p || null;
+        if (!this.zsLenses.length) this.zsHidden = true;          // no preset list: no buttons
+      },
+      (err: any) => {
+        this.zsLoading = false;
+        if (err && (err.status === 501 || err.status === 404)) { this.zsHidden = true; return; }   // no presets / older build
+        this.zsModel = null;                                       // not reachable: try again in 10 s
+        this.zsRetryAt = Date.now() + 10000;
+      },
+    );
+  }
+
+  get zsLenses(): string[] {
+    const p = this.zsPresets;
+    return ['eo', 'ir'].filter((l) => p && Array.isArray(p[l]) && p[l].length);
+  }
+  get zsShow(): boolean { return !this.zsHidden && this.zsLenses.length > 0; }
+
+  private zsEntry(l: string): any {
+    const list = (this.zsPresets && this.zsPresets[l]) || [];
+    const n = this.zsNow[l];
+    return n == null ? null : list.find((e: any) => e && e.data === n) || null;
+  }
+  /** "Preset 3 (600-800 m)", same text as the /zoom/step answer; "—" when not known */
+  zsText(l: string): string {
+    const e = this.zsEntry(l);
+    if (e) return e.band ? e.label + ' (' + e.band + ')' : e.label;
+    const r = this.zsReply && this.zsReply[l];
+    if (r && r.label && r.to === this.zsNow[l]) return r.label;
+    return this.zsNow[l] == null ? '—' : 'Preset ' + this.zsNow[l];
+  }
+  get zsIrDiffers(): boolean {
+    return this.zsLenses.indexOf('ir') !== -1 && this.zsLenses.indexOf('eo') !== -1 && this.zsText('ir') !== this.zsText('eo');
+  }
+  /** confirmed false on a lens in the last answer: camera read back a different preset (null = no read, shown normally) */
+  get zsUnconfirmed(): boolean {
+    const r = this.zsReply;
+    return !!r && ['eo', 'ir'].some((l) => r[l] && r[l].confirmed === false);
+  }
+  get zsTitle(): string {
+    if (this.zsUnconfirmed) return 'The camera read back a different preset than the one sent';
+    if (this.zsRocker) return 'Zoomed with the rocker since: the next Z+ / Z- starts from the camera\'s own preset';
+    return 'Zoom preset now (Day lens' + (this.zsIrDiffers ? ', Thermal below' : '') + ')';
+  }
+
+  /** grey a button only when every lens is at its last (Z+) or first (Z-) preset */
+  zsAtLimit(dir: '+' | '-'): boolean {
+    if (this.zsRocker) return false;                 // after a rocker zoom the camera may be anywhere: let the press decide
+    const lenses = this.zsLenses;
+    return lenses.length > 0 && lenses.every((l) => this.zsLensAtLimit(l, dir));
+  }
+  private zsLensAtLimit(l: string, dir: '+' | '-'): boolean {
+    const r = this.zsReply && this.zsDir === dir && this.zsReply[l];
+    if (r && r.at_limit === true) return true;       // the integrator said so for this direction
+    const n = this.zsNow[l];
+    const datas = ((this.zsPresets && this.zsPresets[l]) || []).map((e: any) => e && e.data).filter((d: any) => typeof d === 'number');
+    if (n == null || !datas.length) return false;
+    return dir === '+' ? n >= Math.max(...datas) : n <= Math.min(...datas);
+  }
+
+  zoomStep(dir: '+' | '-') {
+    if (!this.enabled || this.zsBusy || !this.zsShow || this.zsAtLimit(dir)) return;   // one request at a time
+    this.zsBusy = true;
+    this.zsMsg = '';
+    this.dataService.cameraZoomStep(dir, 'both').subscribe(
+      (res: any) => {
+        this.zsBusy = false;
+        const z = (res && res.zoom) || {};
+        this.zsReply = z;
+        this.zsDir = dir;
+        this.zsRocker = false;
+        ['eo', 'ir'].forEach((l) => { if (z[l] && typeof z[l].to === 'number') this.zsNow[l] = z[l].to; });
+        const sent = ['eo', 'ir'].some((l) => z[l] && z[l].sent);
+        if (sent) {
+          this.zoomStepped.emit();
+          // during radar tracking a press pauses auto-zoom until the next track start or slew
+          if (res.auto_zoom && this.camControlNow === 'radar') this.zsShowNote('Auto-zoom paused until next track / slew');
+        }
+      },
+      (err: any) => {
+        this.zsBusy = false;
+        const body = (err && err.error) || {};
+        if (err && err.status === 501) { this.zsHidden = true; this.toastr.warning(body.message || 'Zoom presets not supported by this camera'); return; }
+        if (err && err.status === 400) console.error('BUG: /zoom/step refused the message (400)', body);
+        this.zsMsg = !err || !err.status ? 'Zoom not sent: no answer from the camera server'
+          : 'Zoom not sent (' + err.status + (body.message ? ': ' + body.message : '') + ')';
+      },
+    );
+  }
+
+  private zsShowNote(text: string) {
+    this.zsNote = text;
+    if (this.zsNoteTimer) clearTimeout(this.zsNoteTimer);
+    this.zsNoteTimer = setTimeout(() => { this.zsNote = ''; this.zsNoteTimer = null; }, 8000);
+  }
+
   // ---------------- safety stops ----------------
 
   @HostListener('window:blur')
@@ -437,6 +592,7 @@ export class CameraJoystickComponent implements OnDestroy {
     this.releaseAll(true);
     if (this.zoomPollTimer) clearTimeout(this.zoomPollTimer);
     if (this.gamepadTimer) clearInterval(this.gamepadTimer);
+    if (this.zsNoteTimer) clearTimeout(this.zsNoteTimer);
   }
 
   private round(v: number): number { return Math.round(Math.max(-1, Math.min(1, v)) * 100) / 100; }

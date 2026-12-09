@@ -5830,7 +5830,10 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
             .getSource()
             .getFeatures()
             .find((feature) => feature.getProperties().zone_priority === 0);
-          if (zone_feature) {
+          // if (zone_feature) {   (earlier: also re-coloured a zone hidden in the Zones menu, so it showed up again)
+          // A zone not ticked in the Zones menu stays hidden: only re-colour it for the theme when it is shown
+          const zoneHidden = zone_feature && this.zoneSeen && this.zoneSeen[String(zone_feature.getProperties().zone_area)] === false;
+          if (zone_feature && !zoneHidden) {
             var style = new Style({
               stroke: new Stroke({
                 color: "#656565",

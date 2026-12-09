@@ -1,8 +1,8 @@
 {
     "cameras": {
         "connection_details": {
-            "eo": "rtsp://192.168.2.71:9001/video",
-            "ir": "rtsp://192.168.2.71:9000/video",
+            "eo": "rtsp://192.168.2.46:9001/video",
+            "ir": "rtsp://192.168.2.46:9000/video",
             "uav": "rtsp://192.168.144.33:8554/live",
             "office-day": "rtsp://172.16.8.22:8554/stream",
             "eo-rec": "rtsp://127.0.0.1:8554/eo",
@@ -15,10 +15,7 @@
             "192.168.1.202": "input_videos/ANPR_Cam1.mp4",
             "12.12.5.5": "input_videos/line.mp4",
             "12.12.12.12": "input_videos/fight4.mp4",
-            "192.168.2.71": "rtsp://192.168.2.71:9000/video",
-            "192.168.2.72": "rtsp://192.168.2.72:9001/video",
             "192.168.3.197": "rtsp://172.16.8.22:8554/stream",
-            "192.168.144.33": "rtsp://192.168.144.33:8554/live",
             "uav-test": "input_videos/Uav_Tracking.mp4"
         }
     },
@@ -34,7 +31,7 @@
         "hd_jpeg_quality": 92
     },
     "application": {
-        "app_host": "172.16.8.204",
+        "app_host": "0.0.0.0",
         "app_port": "5004"
     }
 }
