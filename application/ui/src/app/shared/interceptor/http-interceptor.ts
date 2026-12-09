@@ -42,7 +42,13 @@ export class HttpInterceptorService implements HttpInterceptor {
         // M4: client timeouts - 8 s for /visual_track/* (they wait for the drone's ACK), 3 s for everything else
         // const ms = req.url.indexOf('/visual_track/') !== -1   (earlier)
         // /lrf/fire also waits: fire, ~1 s, read back and check (guide v3.5 §4.12: 1-2 s), so it gets the long timeout too
-        const ms = (req.url.indexOf('/visual_track/') !== -1 || req.url.indexOf('/lrf/fire') !== -1)
+        // const ms = (req.url.indexOf('/visual_track/') !== -1 || req.url.indexOf('/lrf/fire') !== -1)
+        //     ? Number(cfg.INTEGRATOR_VISUAL_TRACK_TIMEOUT_MS || 8000)
+        //     : Number(cfg.INTEGRATOR_TIMEOUT_MS || 3000);   (earlier: /lrf/fire 8 s)
+        // Site update 8 Dec: on site the laser can take ~3 s to answer and one fire up to ~9 s, so /lrf/fire gets 12 s
+        const ms = req.url.indexOf('/lrf/fire') !== -1
+            ? Number(cfg.INTEGRATOR_LRF_FIRE_TIMEOUT_MS || 12000)
+            : req.url.indexOf('/visual_track/') !== -1
             ? Number(cfg.INTEGRATOR_VISUAL_TRACK_TIMEOUT_MS || 8000)
             : Number(cfg.INTEGRATOR_TIMEOUT_MS || 3000);
         return next.handle(req).pipe(

@@ -3019,6 +3019,9 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.dataService.cameraHealth().subscribe(
       (h: any) => { this.camHealthBusy = false;
                     this.camHealth = h; this.camLink = "up"; this.camControl = h && h.control ? h.control : this.camControl;
+                    // a capability /health lists now (e.g. manual_lock on the AVGS30 since 8 Dec) clears an earlier
+                    // 501 "not supported" for it, so the control ungreys without a page reload
+                    if (h && Array.isArray(h.capabilities)) h.capabilities.forEach((c: any) => { if (this.camUnsupported[c]) delete this.camUnsupported[c]; });
                     this.noticeAutoStop("cam", "Camera", h && h.tracking && h.tracking.last_auto_stop);
                     this.camCheckModel(h);
                     this.applyLrfHealth(h); },
@@ -3141,7 +3144,9 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
         this.setLrfResult(res);
         const text = this.lrfText(res);
         if (res && res.valid) this.toastr.success("LRF: " + text, "", { timeOut: 3000 });
-        else this.toastr.warning("LRF: " + text, "", { timeOut: 3000 });
+        // else this.toastr.warning("LRF: " + text, "", { timeOut: 3000 });   (earlier)
+        // Site update 8 Dec: every tried fire answers 200 (valid, range_m, status, fire_confirmed, note). Not valid
+        // = show nothing (no toast, no text): the camera's own video already shows the laser range.
       },
       (err: any) => {
         this.lrfBusy = false;
@@ -3149,11 +3154,13 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
         const st = err && err.status;
         if (st === 403) { this.lrfFireEnabled = false; this.showLrfMsg("LRF fire off"); return; }
         if (this.camMark501("lrf_fire", err)) return;   // G2: this camera model has no LRF fire
-        if (st === 429) { this.showLrfMsg("Wait " + (b.retry_after_s != null ? b.retry_after_s : 2) + " s"); return; }
+        // if (st === 429) { this.showLrfMsg("Wait " + (b.retry_after_s != null ? b.retry_after_s : 2) + " s"); return; }   (earlier)
+        if (st === 429) return;   // busy / too soon: quietly, no text (site update 8 Dec)
         if (st === 502 || st === 504) {
           // a checked, invalid result: also kept as the last result (as /health -> lrf.last_fire will show)
+          // (the integrator no longer sends these since 8 Dec - an invalid fire is a 200 with valid:false)
           this.setLrfResult(Object.assign({ valid: false }, b, { status: b.status || (st === 504 ? "no_reply" : "rejected") }));
-          this.toastr.warning("LRF: " + this.lrfText(this.lrfLast), "", { timeOut: 3000 });
+          // this.toastr.warning("LRF: " + this.lrfText(this.lrfLast), "", { timeOut: 3000 });   (earlier)
           return;
         }
         // this.showLrfMsg(this.apiErrorText(err, "Camera server", server_info.CAMERA_API));   (earlier: long text with the URL)
@@ -3175,6 +3182,8 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   // What the row shows for a result (the API's own checked values; nothing worked out here)
   lrfText(r: any): string {
     if (!r) return "";
+    // Site update 8 Dec: range only when valid is true; otherwise nothing (the row shows "--", no error text)
+    if (!r.valid) return "";
     if (r.valid && typeof r.range_m === "number") {
       let s = this.metres(r.range_m);
       if (typeof r.radar_difference_m === "number" && typeof r.radar_distance_m === "number") {

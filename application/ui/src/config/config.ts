@@ -7,7 +7,7 @@ export const server_info = {
     // Integrator PC (backend developer): camera API :8000, drone API :7999, Kafka :9092.
     // CHANGE ONLY THIS ONE LINE when the integrator address changes (guide v3.1 §2, review M1).
     // The backend reads the same address from INTEGRATOR_HOST in its .env (Kafka).
-    INTEGRATOR_HOST: '172.16.8.213',   // integrator's current DHCP address; the fixed site address will follow
+    INTEGRATOR_HOST: '192.168.144.150',   // integrator's current DHCP address; the fixed site address will follow
     // PEER_IP: '192.168.3.197', // other PC: UAV commands   (earlier value)
     PEER_IP: '',      // filled in below from INTEGRATOR_HOST
     // Camera control server (Slew TI buttons, PTZ, tracker). Was hard-coded in data.service.ts.
@@ -94,7 +94,7 @@ export const ship_platform = {
     dock: [] as number[],  // UAV dock sensor(s), if the dock has a row in the sensors table -> moved to platform_status.radar
     dock_uav: [5],         // UAV dock "H" icon(s): uav_id from the uav table (map layer "uav"), labelled "Dock (ship)" -> moved to platform_status.radar
     move_uav_home: true,   // also move the "UAV (no live data)" placeholder marker with the ship (it sits on the dock). Not the RTL point:
-                           // RTL sends no position, the drone flies to its own home (where it took off)
+    // RTL sends no position, the drone flies to its own home (where it took off)
     stale_after_s: 15,     // no platform_status for this long -> grey the icons (the integrator also sends valid:false after 10 s)
 };
 

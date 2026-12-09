@@ -248,11 +248,11 @@
                                       [title]="!camCanFire ? camNaTitle('lrf_fire') : !lrfFireEnabled ? 'LRF fire is switched off at the integrator' : 'Fire the laser once at the object in the centre box'">
                                 <i class="fa" [ngClass]="lrfBusy ? 'fa-spinner fa-spin' : 'fa-crosshairs'" aria-hidden="true"></i> {{ lrfBusy ? 'Firing...' : 'Fire' }}
                               </button>
-                              <span class="lrf-val" [class.ok]="lrfLast?.valid" [class.bad]="lrfLast && !lrfLast.valid" [title]="lrfTitle">
+                              <span class="lrf-val" [class.ok]="lrfLast?.valid" [title]="lrfTitle"><!-- earlier also [class.bad]="lrfLast && !lrfLast.valid" (red); since 8 Dec an invalid fire shows nothing -->
                                 <ng-container *ngIf="!camCanFire">Not on the {{ camModel || 'camera' }}</ng-container>
                                 <ng-container *ngIf="camCanFire && !lrfFireEnabled">LRF fire off</ng-container>
                                 <ng-container *ngIf="camCanFire && lrfFireEnabled && lrfMsg">{{ lrfMsg }}</ng-container>
-                                <ng-container *ngIf="camCanFire && lrfFireEnabled && !lrfMsg">{{ lrfLast ? lrfText(lrfLast) : '--' }}</ng-container>
+                                <ng-container *ngIf="camCanFire && lrfFireEnabled && !lrfMsg">{{ (lrfLast && lrfText(lrfLast)) || '--' }}</ng-container><!-- earlier: lrfLast ? lrfText(lrfLast) : '--' -->
                               </span>
                             </div>
                             <!-- Earlier: pan / tilt / zoom sliders (zoom in metres) + Submit, sent POST /move. Replaced by the joystick above.
