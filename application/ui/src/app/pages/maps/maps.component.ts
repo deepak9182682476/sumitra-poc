@@ -2739,6 +2739,10 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
           const gJson = results.gJson;
           // this.tracksList.push(gJson);   // grew by one full trail per message and was never emptied (memory)
           let liveFeature: any = null;
+          // Each message carries the track's whole trail. After Clear Tracks / Clear All, draw only the points that
+          // came after the clear (otherwise the next message brings the full trail straight back)
+          gJson.geometry.coordinates = this.trailAfterClear(gJson.properties.id, gJson.geometry.coordinates);
+          if (!gJson.geometry.coordinates.length) return;   // nothing new since the clear yet
 
           const layer = this.findLayer("radar_tracks") as VectorLayer<any>;
 
@@ -4304,6 +4308,21 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
 
   // Removes the dotted radar track lines (live and history) from the map.
   // Alarm markers and the alarm list are left alone - use Clear All / acknowledge for those.
+  // Clear Tracks / Clear All: last point of each radar trail at the moment of the clear (track id -> [lon, lat])
+  private trailClearedAt: { [id: string]: number[] } = {};
+
+  // Drops the points a clear removed: everything up to and including the trail's last point at the clear.
+  // If that point is no longer in the trail (the backend keeps only the last points), all points are new.
+  private trailAfterClear(id: any, coords: any[]): any[] {
+    const mark = this.trailClearedAt[String(id)];
+    if (!mark || !Array.isArray(coords)) return coords || [];
+    for (let i = coords.length - 1; i >= 0; i--) {
+      if (coords[i] && coords[i][0] === mark[0] && coords[i][1] === mark[1]) return coords.slice(i + 1);
+    }
+    delete this.trailClearedAt[String(id)];
+    return coords;
+  }
+
   clearAllTracksOnMap() {
     if (!this.olmap) return;
     const layers = [...this.olmap.getLayers().getArray()];
@@ -4312,6 +4331,13 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       if (!title) return;
       if (title === "radar_tracks" || title === "uav_tracks") {
         const source = layer.getSource && layer.getSource();
+        if (title === "radar_tracks" && source && source.getFeatures) {
+          // remember where each trail ended, so the next messages do not redraw the cleared part
+          source.getFeatures().forEach((f: any) => {
+            const c = f.getGeometry() && f.getGeometry().getCoordinates();
+            if (c && c.length) this.trailClearedAt[String(f.getId())] = c[c.length - 1].slice(0, 2);
+          });
+        }
         if (source && source.clear) source.clear(); // keep the layer so new tracks still draw
       } else if (String(title).indexOf("radartrack-") === 0) {
         this.olmap.removeLayer(layer); // history tracks drawn per alarm

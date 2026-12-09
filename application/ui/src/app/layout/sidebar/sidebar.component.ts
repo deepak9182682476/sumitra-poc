@@ -456,6 +456,8 @@ export class SidebarComponent implements OnInit, OnDestroy, DoCheck {
   clearAll(type) {
     // one Clear All at a time: a double click sent a second, empty request
     if (this.clearAllBusy) return;
+    // Clear All also clears the tracks on the map (same as pressing "Clear Tracks"), before the list is emptied
+    this.clearAllTracks();
     let removedAlarmsData = [];
     let clearedAlarms;
     if (type === "ea") {
