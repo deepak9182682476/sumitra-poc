@@ -3128,6 +3128,9 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private setLrfResult(r: any) {
+    // Site update 8 Dec: only a valid result is kept (from the fire answer and from /health lrf.last_fire);
+    // an invalid one changes nothing, so the row keeps the last valid range or "--"
+    if (!r || r.valid !== true || typeof r.range_m !== "number") return;
     this.lrfLast = r;
     if (r && r.valid && r.target && typeof r.target.lat === "number" && typeof r.target.lon === "number") {
       this.lrfTarget = { lat: r.target.lat, lon: r.target.lon };
@@ -3143,7 +3146,8 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
         this.lrfBusy = false;
         this.setLrfResult(res);
         const text = this.lrfText(res);
-        if (res && res.valid) this.toastr.success("LRF: " + text, "", { timeOut: 3000 });
+        // if (res && res.valid) this.toastr.success("LRF: " + text, "", { timeOut: 3000 });   (earlier)
+        if (res && res.valid === true && typeof res.range_m === "number") this.toastr.success("LRF: " + text, "", { timeOut: 3000 });
         // else this.toastr.warning("LRF: " + text, "", { timeOut: 3000 });   (earlier)
         // Site update 8 Dec: every tried fire answers 200 (valid, range_m, status, fire_confirmed, note). Not valid
         // = show nothing (no toast, no text): the camera's own video already shows the laser range.

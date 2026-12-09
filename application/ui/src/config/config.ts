@@ -41,6 +41,7 @@ export const server_info = {
     // Client timeouts (review M4, guide §2): /visual_track/* wait for the drone's ACK, everything else answers at once
     INTEGRATOR_TIMEOUT_MS: 3000,
     INTEGRATOR_VISUAL_TRACK_TIMEOUT_MS: 8000,
+    INTEGRATOR_LRF_TIMEOUT_MS: 12000,   // POST /lrf/fire: on site one fire can take up to ~9 s (site update 8 Dec)
     // Resolution of the UAV camera picture (ICD 6.2). Clicked points are sent in these pixels,
     // whatever size the video window is on screen.
     UAV_VIDEO_WIDTH: 1280,
