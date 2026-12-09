@@ -85,7 +85,8 @@ export class CameraJoystickComponent implements OnDestroy {
   // The range comes only from GET /zoom/presets and the at_limit in each answer: no preset number is written here,
   // so the AVGS30 (0-7) and the AVGS50 (EO 0-8, IR 0-9) work with the same code.
   zsPresets: any = null;                                  // {eo: [{data, label, band}], ir: [...]}
-  zsHidden = false;                                       // 501 / integrator without presets: no Z+ / Z- row
+  zsHidden = false;                                       // 501 (camera without presets): no Z+ / Z- row
+  zsNoPresets = false;                                    // camera server answered without a preset list (404 / empty)
   zsNow: { [lens: string]: number } = { eo: null, ir: null };   // current preset per lens, null = unknown ("—")
   zsReply: any = null;                                    // "zoom" part of the last /zoom/step answer
   zsDir: '+' | '-' = null;                                // direction of that answer
@@ -458,6 +459,7 @@ export class CameraJoystickComponent implements OnDestroy {
     if (model !== this.zsModel && Date.now() >= this.zsRetryAt) {   // first answer, or another camera fitted
       this.zsModel = model;
       this.zsHidden = false;
+      this.zsNoPresets = false;
       this.zsPresets = null;
       this.zsReply = null;
       this.zsLoadPresets();
@@ -481,11 +483,14 @@ export class CameraJoystickComponent implements OnDestroy {
       (p: any) => {
         this.zsLoading = false;
         this.zsPresets = p || null;
-        if (!this.zsLenses.length) this.zsHidden = true;          // no preset list: no buttons
+        // if (!this.zsLenses.length) this.zsHidden = true;          // no preset list: no buttons   (first version)
+        if (!this.zsLenses.length) this.zsNoPresets = true;          // buttons stay on screen, greyed
       },
       (err: any) => {
         this.zsLoading = false;
-        if (err && (err.status === 501 || err.status === 404)) { this.zsHidden = true; return; }   // no presets / older build
+        // if (err && (err.status === 501 || err.status === 404)) { this.zsHidden = true; return; }   (first version: hid the row)
+        if (err && err.status === 501) { this.zsHidden = true; return; }        // camera without presets
+        if (err && err.status === 404) { this.zsNoPresets = true; return; }     // older integrator build: greyed
         this.zsModel = null;                                       // not reachable: try again in 10 s
         this.zsRetryAt = Date.now() + 10000;
       },
@@ -496,7 +501,11 @@ export class CameraJoystickComponent implements OnDestroy {
     const p = this.zsPresets;
     return ['eo', 'ir'].filter((l) => p && Array.isArray(p[l]) && p[l].length);
   }
-  get zsShow(): boolean { return !this.zsHidden && this.zsLenses.length > 0; }
+  // get zsShow(): boolean { return !this.zsHidden && this.zsLenses.length > 0; }   (first version: row only once presets came)
+  // Row is always on screen (also with the camera server down: greyed, "—"); hidden only on a 501 from the camera.
+  get zsShow(): boolean { return !this.zsHidden; }
+  /** preset list loaded: the buttons can be used */
+  get zsReady(): boolean { return this.zsLenses.length > 0; }
 
   private zsEntry(l: string): any {
     const list = (this.zsPresets && this.zsPresets[l]) || [];
@@ -520,6 +529,7 @@ export class CameraJoystickComponent implements OnDestroy {
     return !!r && ['eo', 'ir'].some((l) => r[l] && r[l].confirmed === false);
   }
   get zsTitle(): string {
+    if (!this.zsReady) return this.zsNoPresets ? 'The camera server sent no zoom presets' : 'Camera server not connected';
     if (this.zsUnconfirmed) return 'The camera read back a different preset than the one sent';
     if (this.zsRocker) return 'Zoomed with the rocker since: the next Z+ / Z- starts from the camera\'s own preset';
     return 'Zoom preset now (Day lens' + (this.zsIrDiffers ? ', Thermal below' : '') + ')';
@@ -541,7 +551,8 @@ export class CameraJoystickComponent implements OnDestroy {
   }
 
   zoomStep(dir: '+' | '-') {
-    if (!this.enabled || this.zsBusy || !this.zsShow || this.zsAtLimit(dir)) return;   // one request at a time
+    // if (!this.enabled || this.zsBusy || !this.zsShow || this.zsAtLimit(dir)) return;   (first version)
+    if (!this.enabled || this.zsBusy || !this.zsShow || !this.zsReady || this.zsAtLimit(dir)) return;   // one request at a time
     this.zsBusy = true;
     this.zsMsg = '';
     this.dataService.cameraZoomStep(dir, 'both').subscribe(
