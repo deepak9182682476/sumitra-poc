@@ -238,8 +238,10 @@ $warn: #ffb300;
   gap: 6px;
 }
 .joy-zsbtn {
-  flex: 0 0 auto;
-  min-width: 34px;
+  // flex: 0 0 auto;   (with the preset label between them)
+  // min-width: 34px;
+  flex: 1 1 0;         // label removed (9 Dec): two equal buttons across the row
+  min-width: 0;
   height: 24px;
   padding: 0 6px;
   border: 1px solid $edge;
@@ -267,9 +269,12 @@ $warn: #ffb300;
   .q { color: $warn; font-weight: 700; margin-left: 3px; }
   &.rocker { opacity: 0.6; }
 }
+.joy-zsq { flex: 0 0 auto; color: $warn; font-weight: 700; font-size: 13px; cursor: help; }   // camera read back another preset
+
 // full screen: as large as the rocker buttons
 :host-context(.video-sec:fullscreen) {
   .joy-zstep { gap: 10px; }
-  .joy-zsbtn { min-width: 60px; height: 40px; font-size: 16px; border-radius: 6px; }
+  // .joy-zsbtn { min-width: 60px; height: 40px; font-size: 16px; border-radius: 6px; }   (with the label)
+  .joy-zsbtn { height: 40px; font-size: 16px; border-radius: 6px; }
   .joy-zstxt { font-size: 15px; .ir { font-size: 13px; } }
 }

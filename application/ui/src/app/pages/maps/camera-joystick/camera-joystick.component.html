@@ -55,15 +55,22 @@
   <!-- (9 Dec, 2nd change) buttons were [disabled]="!enabled || zsBusy || zsAtLimit(...)": now also greyed until the preset list came -->
   <!-- Z- / Z+ preset zoom (integrator 9 Dec 2026): one click = one preset on both lenses. The rocker above stays for fine zoom.
        Range only from GET /zoom/presets and at_limit (no preset numbers in the UI). Also Shift + "+" / Shift + "-". -->
+  <!-- (9 Dec, 3rd change) preset label between the buttons removed on request; the preset now is in the buttons' tooltips.
+       Earlier:
   <div class="joy-zstep" *ngIf="zsShow">
-    <button type="button" class="joy-zsbtn" [class.busy]="zsBusy" [disabled]="!enabled || zsBusy || !zsReady || zsAtLimit('-')"
-            [title]="!zsReady ? zsTitle : zsAtLimit('-') ? 'First preset (widest)' : 'Zoom out one preset (Shift + -)'" (click)="zoomStep('-')">Z&minus;</button>
+    ...Z- button...
     <span class="joy-zstxt" [class.rocker]="zsRocker" [title]="zsTitle">
       <span class="eo">{{ zsText('eo') }}<span class="q" *ngIf="zsUnconfirmed">?</span></span>
       <span class="ir" *ngIf="zsIrDiffers">IR {{ zsText('ir') }}</span>
     </span>
+    ...Z+ button...
+  </div> -->
+  <div class="joy-zstep" *ngIf="zsShow">
+    <button type="button" class="joy-zsbtn" [class.busy]="zsBusy" [disabled]="!enabled || zsBusy || !zsReady || zsAtLimit('-')"
+            [title]="zsBtnTitle('-')" (click)="zoomStep('-')">Z&minus;</button>
+    <span class="joy-zsq" *ngIf="zsUnconfirmed" [title]="zsTitle">?</span>
     <button type="button" class="joy-zsbtn" [class.busy]="zsBusy" [disabled]="!enabled || zsBusy || !zsReady || zsAtLimit('+')"
-            [title]="!zsReady ? zsTitle : zsAtLimit('+') ? 'Last preset (longest range)' : 'Zoom in one preset (Shift + +)'" (click)="zoomStep('+')">Z+</button>
+            [title]="zsBtnTitle('+')" (click)="zoomStep('+')">Z+</button>
   </div>
   <div class="joy-msg warn" *ngIf="zsShow && zsMsg">{{ zsMsg }}</div>
   <div class="joy-msg" *ngIf="zsShow && zsNote">{{ zsNote }}</div>

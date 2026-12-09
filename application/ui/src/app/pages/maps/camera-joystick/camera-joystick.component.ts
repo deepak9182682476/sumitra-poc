@@ -535,6 +535,14 @@ export class CameraJoystickComponent implements OnDestroy {
     return 'Zoom preset now (Day lens' + (this.zsIrDiffers ? ', Thermal below' : '') + ')';
   }
 
+  /** tooltip of Z- / Z+: what the button does and the preset now (the label between the buttons was removed 9 Dec) */
+  zsBtnTitle(dir: '+' | '-'): string {
+    if (!this.zsReady) return this.zsTitle;
+    const what = this.zsAtLimit(dir) ? (dir === '+' ? 'Last preset (longest range)' : 'First preset (widest)')
+      : (dir === '+' ? 'Zoom in one preset (Shift + +)' : 'Zoom out one preset (Shift + -)');
+    return what + '\nNow: ' + this.zsText('eo') + (this.zsIrDiffers ? ', IR ' + this.zsText('ir') : '');
+  }
+
   /** grey a button only when every lens is at its last (Z+) or first (Z-) preset */
   zsAtLimit(dir: '+' | '-'): boolean {
     if (this.zsRocker) return false;                 // after a rocker zoom the camera may be anywhere: let the press decide
