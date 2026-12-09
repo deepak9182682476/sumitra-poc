@@ -47,7 +47,10 @@ exports.validateLogin = async (req, res, next) => {
   }
 
   try {
-    const customQuery = `select * from users where user_name=${str(req.body.username)} and status=true`;
+    // const customQuery = `select * from users where user_name=${str(req.body.username)} and status=true`;   (earlier: username case-sensitive)
+    // Username is case-insensitive (ADMIN, admin, Admin all sign in); the password stays case-sensitive (bcrypt).
+    // If two users ever differ only in case, the exact spelling wins.
+    const customQuery = `select * from users where lower(user_name) = lower(${str(req.body.username)}) and status=true order by (user_name = ${str(req.body.username)}) desc, user_id asc`;
     // console.log("-----");
     await db.selectWithQuery(customQuery).then(
       (results) => {
