@@ -598,7 +598,10 @@ export class HeaderComponent implements OnInit, OnDestroy {
         this.preferencesData.isEditable = true;
       }
     }
-    this.modalRef = this.modalService.show(template, this.config);
+    // this.modalRef = this.modalService.show(template, this.config);   (earlier: Sign In opened near the top edge)
+    // Sign In: centred on the screen; the other dialogs keep their place
+    const modalConfig = type === "login" ? Object.assign({}, this.config, { class: this.config.class + " modal-dialog-centered" }) : this.config;
+    this.modalRef = this.modalService.show(template, modalConfig);
     this.openedModalType = type;
   }
 
