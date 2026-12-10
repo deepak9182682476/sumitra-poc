@@ -1479,6 +1479,7 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
           LayerTitle: "International Border",
           LayerType: "Vector",
           ApplyClustering: "No",
+          checked: this.intlBorderOn,   // 10 Dec: hidden (unticked in Layers) until the user ticks it
           Source: intl,
           SourceType: "GeoJSON",
           Style: {
@@ -5663,7 +5664,11 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.olmap.setTarget(null);
   }
 
+  // International Border: off by default (10 Dec); remembers the tick while the page is open, also when layers reload
+  intlBorderOn = false;
+
   onChkBoxChange(event, layer) {
+    if (layer && layer.LayerTitle === "International Border") this.intlBorderOn = !!event.target.checked;
     if (event.target.checked) {
       this.olmap
         .getLayers()
@@ -6827,7 +6832,8 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       minZoom: layeroptions.minZoom !== undefined ? layeroptions.minZoom : undefined,
       maxZoom: layeroptions.maxZoom !== undefined ? layeroptions.maxZoom : undefined,
       style: styleFunction,
-      opacity: layeroptions.opacity === "No" ? 0 : 1,
+      // opacity: layeroptions.opacity === "No" ? 0 : 1,   (before 10 Dec)
+      opacity: layeroptions.opacity === "No" || layeroptions.checked === false ? 0 : 1,   // unticked layer starts hidden
       options: layeroptions,
     });
     if (layeroptions.LayerTitle.toLowerCase() === "uav") {
@@ -7108,7 +7114,8 @@ export class MapsComponent implements OnInit, AfterViewInit, OnDestroy {
       minZoom: layeroptions.minZoom !== undefined ? layeroptions.minZoom : undefined,
       maxZoom: layeroptions.maxZoom !== undefined ? layeroptions.maxZoom : undefined,
       style: styleFunction,
-      opacity: layeroptions.opacity === "No" ? 0 : 1,
+      // opacity: layeroptions.opacity === "No" ? 0 : 1,   (before 10 Dec)
+      opacity: layeroptions.opacity === "No" || layeroptions.checked === false ? 0 : 1,   // unticked layer starts hidden
       options: layeroptions,
     });
     if (layeroptions.LayerTitle.toLowerCase() === "uav") {
